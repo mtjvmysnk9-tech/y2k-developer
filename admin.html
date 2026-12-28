@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>千禧显影机 · 管理后台</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f3f5fb">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237a5cff'/%3E%3Cstop offset='.55' stop-color='%234f8bff'/%3E%3Cstop offset='1' stop-color='%2338c8f5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M32 10c1.4 13 3.8 15.6 22 22-18.2 6.4-20.6 9-22 22-1.4-13-3.8-15.6-22-22 18.2-6.4 20.6-9 22-22z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css?v=20261229c">
+</head>
+<body>
+
+<div class="admin-wrap">
+  <header class="admin-top">
+    <div class="brand"><span class="brand-mark">✦</span><span class="brand-name">千禧显影机 · 管理后台</span></div>
+    <button class="link-btn" id="btnAdminLogout" type="button" hidden>退出</button>
+  </header>
+
+  <section id="adminLogin">
+    <div class="card">
+      <div class="page-head" style="margin:2px 2px 6px"><h2>管理员登录</h2></div>
+      <label class="field"><span>管理员账号</span>
+        <input id="admUser" type="text" maxlength="40" autocomplete="username" placeholder="管理员账号">
+      </label>
+      <label class="field"><span>密码</span>
+        <input id="admPass" type="password" maxlength="80" autocomplete="current-password" placeholder="管理员密码">
+      </label>
+      <div class="form-err" id="admErr" hidden></div>
+      <button class="btn-primary" id="btnAdmLogin" type="button">进入后台</button>
+      <p class="auth-note">后台只显示登录名单和每人生成次数，看不到任何用户输入的文字或生成的图片。</p>
+    </div>
+    <div class="auth-foot"><a href="index.html">← 回到千禧显影机</a></div>
+  </section>
+
+  <section id="adminPanel" hidden>
+    <div class="privacy-banner">
+      <span><b>隐私保护</b>：后台只统计「谁登录过、每个人生成了几次」。用户输入的文字、上传的照片和生成的图片都只在用户自己的设备上，后台没有保存，也看不到。</span>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-card hl"><b id="stUsers">0</b><span>登录过的人</span></div>
+      <div class="stat-card hl"><b id="stGens">0</b><span>总生成次数</span></div>
+      <div class="stat-card"><b id="stTodayActive">0</b><span>今日活跃</span></div>
+      <div class="stat-card"><b id="stTodayGens">0</b><span>今日生成</span></div>
+      <div class="stat-card"><b id="stAccounts">0</b><span>账号用户</span></div>
+      <div class="stat-card"><b id="stGuests">0</b><span>游客</span></div>
+    </div>
+
+    <div class="card">
+      <div class="page-head"><h2>登录名单</h2><span class="page-sub" id="admUpdated">—</span></div>
+      <div class="user-list" id="userList"></div>
+    </div>
+
+    <button class="btn-ghost" id="btnAdmRefresh" type="button" style="margin-top:14px">刷新数据</button>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js?v=20261229c"></script>
+<script src="js/api.js?v=20261229c"></script>
+<script src="js/admin.js?v=20261229c"></script>
+</body>
+</html>

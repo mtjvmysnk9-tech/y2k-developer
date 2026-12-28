@@ -5,120 +5,159 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>千禧显影机 · 把想说的话冲印成 Y2K</title>
 <meta name="description" content="写一句想说的话，冲印成一张 Y2K 千禧风图片；也可以传一张照片，一键变成千禧 CCD。风格锁死在 2000 年，写什么都是 Y2K。">
-<meta name="theme-color" content="#f6e9ff">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23241a5e'/%3E%3Cpath d='M32 8c1.5 14 4 17 24 24-20 7-22.5 10-24 24-1.5-14-4-17-24-24 20-7 22.5-10 24-24z' fill='%23ffb7ec'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=20261229b">
+<meta name="theme-color" content="#f3f5fb">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237a5cff'/%3E%3Cstop offset='.55' stop-color='%234f8bff'/%3E%3Cstop offset='1' stop-color='%2338c8f5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M32 10c1.4 13 3.8 15.6 22 22-18.2 6.4-20.6 9-22 22-1.4-13-3.8-15.6-22-22 18.2-6.4 20.6-9 22-22z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css?v=20261229c">
 </head>
 <body>
 
-<div class="marquee" aria-hidden="true">
-  <div class="marquee-track">
-    <span>★ Y2K EXPRESSION DEVELOPER ★ 风格锁死在 2000 年 ★ 写什么都是 Y2K ★ 把想说的话，冲印成千禧年 ★ EST. 2000 ★ 千禧显影机 ★ 不滤镜 · 真我 ★&nbsp;</span><span>★ Y2K EXPRESSION DEVELOPER ★ 风格锁死在 2000 年 ★ 写什么都是 Y2K ★ 把想说的话，冲印成千禧年 ★ EST. 2000 ★ 千禧显影机 ★ 不滤镜 · 真我 ★&nbsp;</span>
+<!-- ========== 登录页 ========== -->
+<section class="auth-view" id="viewAuth" hidden>
+  <div class="auth-hero">
+    <div class="auth-logo">✦</div>
+    <h1>千禧显影机</h1>
+    <p>把想说的话，冲印成一张 Y2K 图</p>
   </div>
-</div>
+  <div class="card auth-card">
+    <div class="seg" id="authSeg">
+      <button class="seg-btn active" type="button" data-auth="login">登录</button>
+      <button class="seg-btn" type="button" data-auth="register">注册</button>
+    </div>
+    <label class="field"><span>用户名</span>
+      <input id="authUser" type="text" maxlength="20" autocomplete="username" placeholder="2–20 位，中英文/数字/下划线">
+    </label>
+    <label class="field"><span>密码</span>
+      <input id="authPass" type="password" maxlength="64" autocomplete="current-password" placeholder="至少 6 位">
+    </label>
+    <div class="form-err" id="authErr" hidden></div>
+    <button class="btn-primary" id="btnAuthSubmit" type="button">登录</button>
+    <div class="divider"><span>或</span></div>
+    <button class="btn-soft" id="btnGuest" type="button">游客登录，先逛逛</button>
+    <p class="auth-note">游客不用注册。千禧显影机只记录你的昵称和生成次数，不会保存你输入的文字和生成的图片。</p>
+  </div>
+  <div class="auth-foot"><a href="admin.html">我是管理员 →</a></div>
+</section>
 
-<main class="page">
-
-  <header class="hero">
-    <div class="hero-label">Y2K EXPRESSION DEVELOPER · EST. 2000</div>
-    <h1 class="chrome-title">千禧显影机</h1>
-    <p class="hero-sub">把你想说的一句话，<br>冲印成一张 <em>Y2K 千禧风</em>图片。</p>
-    <p class="hero-note">不用学提示词——风格锁死在 2000 年，写什么都是 Y2K。<br>也可以传一张照片，一键变成千禧 CCD。</p>
-    <div class="hero-tags" aria-hidden="true">
-      <span>✦ 本机秒出</span><span>✦ AI 插画</span><span>✦ 照片不出本机</span>
+<!-- ========== 主界面 ========== -->
+<section class="main-view" id="viewMain" hidden>
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="brand"><span class="brand-mark">✦</span><span class="brand-name">千禧显影机</span></div>
+      <button class="user-chip" id="userChip" type="button">
+        <span class="avatar" id="userAvatar">游</span><span id="userName">游客</span>
+      </button>
     </div>
   </header>
 
-  <section class="window console" id="console">
-    <div class="win-bar">
-      <span class="win-title">Y2K_EXPRESS.EXE</span>
-      <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-    </div>
-    <div class="win-body">
-      <div class="mode-switch" role="tablist" aria-label="选择玩法">
-        <button class="mode-btn active" id="modeText" type="button" role="tab" aria-selected="true">写一句话</button>
-        <button class="mode-btn" id="modePhoto" type="button" role="tab" aria-selected="false">传张照片</button>
-      </div>
+  <main class="content">
 
-      <div class="panel" id="panelText">
-        <label class="field-label" for="sentence">今天想说什么？一句话就够</label>
-        <div class="ta-wrap">
-          <textarea id="sentence" maxlength="48" rows="2" placeholder="比如：今天不想上班，想去看海" enterkeyhint="done"></textarea>
-          <span class="counter" id="counter">0/48</span>
+    <!-- 显影 -->
+    <section class="tab-page" id="pageMake">
+      <div class="card">
+        <div class="seg" id="modeSeg">
+          <button class="seg-btn active" id="modeText" type="button">写一句话</button>
+          <button class="seg-btn" id="modePhoto" type="button">传张照片</button>
         </div>
-        <div class="chips-label">不知道写什么？点一句试试</div>
-        <div class="chips" id="exampleChips"></div>
-        <button class="cta" id="btnText" type="button">✦ 冲印我的 Y2K 图</button>
-      </div>
 
-      <div class="panel" id="panelPhoto" hidden>
-        <input type="file" id="photoInput" accept="image/*" hidden>
-        <button class="dropzone" id="dropzone" type="button">
-          <span class="dz-plus" aria-hidden="true">＋</span>
-          <span class="dz-main">点这里选一张照片</span>
-          <span class="dz-sub">自拍、合照、宠物、风景都行 · 照片只在本机处理，不会上传</span>
-        </button>
-        <div class="photo-picked" id="photoPicked" hidden>
-          <img id="photoThumb" alt="已选照片">
-          <div class="picked-info">
-            <b id="photoName">photo.jpg</b>
-            <button class="link-btn" id="btnChangePhoto" type="button">换一张</button>
+        <div id="panelText">
+          <div class="ta-wrap">
+            <textarea id="sentence" maxlength="48" rows="2" placeholder="今天想说什么？比如：今天不想上班，想去看海" enterkeyhint="done"></textarea>
+            <span class="counter" id="counter">0/48</span>
           </div>
+          <div class="chips-label">不知道写什么？点一句试试</div>
+          <div class="chips" id="exampleChips"></div>
+          <button class="btn-primary" id="btnText" type="button">冲印我的 Y2K 图</button>
         </div>
-        <div class="chips-label">选一种千禧味道</div>
-        <div class="chips" id="presetChips">
-          <button class="chip preset active" type="button" data-preset="silver">银蓝 CCD</button>
-          <button class="chip preset" type="button" data-preset="pink">粉紫梦核</button>
-          <button class="chip preset" type="button" data-preset="peach">蜜桃汽水</button>
+
+        <div id="panelPhoto" hidden>
+          <input type="file" id="photoInput" accept="image/*" hidden>
+          <button class="dropzone" id="dropzone" type="button">
+            <span class="dz-ic">＋</span>
+            <span class="dz-main">点这里选一张照片</span>
+            <span class="dz-sub">自拍、合照、宠物、风景都行 · 照片只在本机处理，不会上传</span>
+          </button>
+          <div class="photo-picked" id="photoPicked" hidden>
+            <img id="photoThumb" alt="已选照片">
+            <div class="picked-info"><b id="photoName">photo.jpg</b><button class="link-btn" id="btnChangePhoto" type="button">换一张</button></div>
+          </div>
+          <div class="chips-label">选一种千禧味道</div>
+          <div class="chips" id="presetChips">
+            <button class="chip preset active" type="button" data-preset="silver">银蓝 CCD</button>
+            <button class="chip preset" type="button" data-preset="pink">粉紫梦核</button>
+            <button class="chip preset" type="button" data-preset="peach">蜜桃汽水</button>
+          </div>
+          <button class="btn-primary" id="btnPhoto" type="button">冲印成 Y2K CCD</button>
         </div>
-        <button class="cta" id="btnPhoto" type="button">✦ 冲印成 Y2K</button>
       </div>
-    </div>
-  </section>
 
-  <section class="window result" id="result" hidden>
-    <div class="win-bar">
-      <span class="win-title" id="resultTitle">EXPRESS_2000.PNG</span>
-      <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-    </div>
-    <div class="win-body">
-      <div class="engine-tabs" id="engineTabs" hidden>
-        <button class="engine-tab active" type="button" data-engine="local">本机海报 <em>秒出</em></button>
-        <button class="engine-tab" type="button" data-engine="ai" id="tabAi">AI 插画 <em id="aiTabState">绘制中…</em></button>
+      <div class="card result-card" id="result" hidden>
+        <div class="seg seg-sm" id="engineTabs" hidden>
+          <button class="seg-btn active" type="button" data-engine="local">本机海报</button>
+          <button class="seg-btn" type="button" data-engine="ai" id="tabAi">AI 插画 <em id="aiTabState"></em></button>
+        </div>
+        <div class="canvas-frame"><canvas id="outCanvas" width="1080" height="1440"></canvas></div>
+        <div class="engine-note" id="engineNote"></div>
+        <div class="result-actions">
+          <button class="btn-primary" id="btnDownload" type="button">保存图片</button>
+          <button class="btn-ghost" id="btnAgain" type="button">再冲一张</button>
+        </div>
+        <div class="save-hint">手机上也可以长按图片保存</div>
       </div>
-      <div class="canvas-frame"><canvas id="outCanvas" width="1080" height="1440"></canvas></div>
-      <div class="engine-note" id="engineNote"></div>
-      <div class="result-actions">
-        <button class="cta" id="btnDownload" type="button">保存图片</button>
-        <button class="ghost" id="btnAgain" type="button">再冲一张</button>
+    </section>
+
+    <!-- 记录 -->
+    <section class="tab-page" id="pageHistory" hidden>
+      <div class="page-head"><h2>我的显影记录</h2><span class="page-sub">只保存在这台设备上</span></div>
+      <div class="history-grid" id="historyGrid"></div>
+      <div class="empty" id="historyEmpty" hidden><b>✦</b>还没有显影记录<br>去「显影」冲一张吧</div>
+      <button class="btn-ghost history-clear" id="btnClearHistory" type="button" hidden>清空记录</button>
+    </section>
+
+    <!-- 我的 -->
+    <section class="tab-page" id="pageMe" hidden>
+      <div class="card me-card">
+        <div class="me-avatar" id="meAvatar">游</div>
+        <div class="me-info"><b id="meName">游客</b><span class="badge" id="meKind">游客</span></div>
       </div>
-      <div class="save-hint">手机上也可以长按图片保存</div>
+      <div class="card stats-row" style="margin-top:14px">
+        <div class="stat"><b id="meGens">0</b><span>累计生成</span></div>
+        <div class="stat"><b id="meDays">0</b><span>加入天数</span></div>
+      </div>
+      <div class="card privacy-card">
+        <b>隐私说明</b><br>
+        千禧显影机只记录你的昵称、登录时间和生成次数。你输入的文字、上传的照片和生成的图片都只留在你自己的设备上，后台看不到，也不会保存。
+      </div>
+      <button class="btn-ghost" id="btnLogout" type="button">退出登录</button>
+      <div class="me-foot"><a href="admin.html">管理后台 →</a></div>
+    </section>
+
+  </main>
+
+  <nav class="tabbar">
+    <div class="tabbar-in">
+      <button class="tab-btn active" type="button" data-tab="make">
+        <svg viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.1-1.6A1.5 1.5 0 0 1 10.4 4h3.2a1.5 1.5 0 0 1 1.2.6L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg>
+        <span>显影</span>
+      </button>
+      <button class="tab-btn" type="button" data-tab="history">
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
+        <span>记录</span>
+      </button>
+      <button class="tab-btn" type="button" data-tab="me">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 19.2c1.2-3.2 4-4.8 7.2-4.8s6 1.6 7.2 4.8"/></svg>
+        <span>我的</span>
+      </button>
     </div>
-  </section>
-
-  <section class="history" id="history" hidden>
-    <div class="history-head">
-      <h2>这台设备显影过</h2>
-      <button class="link-btn" id="btnClearHistory" type="button">清空</button>
-    </div>
-    <div class="history-strip" id="historyStrip"></div>
-  </section>
-
-  <footer class="footer">
-    <div class="footer-badge">✦ 千禧显影机 · Y2K EXPRESSION DEVELOPER ✦</div>
-    <p>「千禧显影机」是 <b>琢玉创变官 · Y2K 小组</b> 的互动实验展「Unfiltered Realness · 不滤镜真我」配套网页：鼓励每个人，把想说的话用 Y2K 的方式表达出来。</p>
-    <p><b>怎么生成的：</b>「本机海报」和「千禧 CCD 滤镜」都在你的浏览器里完成，不联网、不上传照片；「AI 插画」会把文字发给公共免费的 AI 生图服务（FLUX.1-schnell 公共空间 / Pollinations），资源紧张时会排队或失败，这时本机海报照常出图。</p>
-    <p><b>为什么有颗粒、日期戳和老窗口？</b>在我们的研究里，今天的年轻人喜欢的不是“高清未来”，而是低清、不完美、带着旧平台痕迹的 Y2K——一种可控的复古。</p>
-    <p class="footer-small">2000 — 2026 · 学生学习项目演示 · 生成的图片可以自由保存和分享</p>
-  </footer>
-
-</main>
+  </nav>
+</section>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/poster.js?v=20261229b"></script>
-<script src="js/ccd.js?v=20261229b"></script>
-<script src="js/ai.js?v=20261229b"></script>
-<script src="js/app.js?v=20261229b"></script>
+<script src="js/config.js?v=20261229c"></script>
+<script src="js/poster.js?v=20261229c"></script>
+<script src="js/ccd.js?v=20261229c"></script>
+<script src="js/ai.js?v=20261229c"></script>
+<script src="js/api.js?v=20261229c"></script>
+<script src="js/app.js?v=20261229c"></script>
 </body>
 </html>

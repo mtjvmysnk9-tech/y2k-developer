@@ -118,32 +118,44 @@
     ctx.restore();
   }
 
-  /* ---------- AI 图 → 千禧成品（底部铬字 + 日期戳） ---------- */
-  function composeAi(canvas, img, text, seed) {
+  /* ---------- AI 图 → 千禧成品（底部字幕 + 日期戳） ----------
+     cropBottomFrac：源图底部要裁掉的比例（Pollinations 的图右下角带平台水印，传 0.07） */
+  function composeAi(canvas, img, text, seed, cropBottomFrac) {
     var ctx = canvas.getContext('2d');
     var rng = P.mulberry32((seed >>> 0) || 11);
     ctx.save();
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#241a5e'; ctx.fillRect(0, 0, W, H);
-    // 方图（Pollinations 768×768）右下角带平台水印：裁掉底部一条，cover 居中后水印与右侧边缘一起被裁出画面
-    var ratio = (img.height || img.naturalHeight) / (img.width || img.naturalWidth);
-    drawCover(ctx, img, ratio < 1.2 ? 0.075 : 0);
-    downsampleBlur(ctx, canvas, 1 / 18, 'screen', 0.22);
-    // 底部压暗，托住文字
-    var scrim = ctx.createLinearGradient(0, H * 0.5, 0, H);
-    scrim.addColorStop(0, 'rgba(20,10,60,0)');
-    scrim.addColorStop(1, 'rgba(20,10,60,0.66)');
-    ctx.fillStyle = scrim; ctx.fillRect(0, H * 0.5, W, H * 0.5);
-    P.scatterSparkles(ctx, rng, 6, ['#ffffff', '#fff2a8', '#ffd0f4'], 0.05, 0.44);
-    // 句子铬字放底部
-    var fit = P.fitText(ctx, text, W * 0.84, 3, [96, 86, 76, 66, 58, 50, 44], '900', CN);
-    var blockH = fit.lines.length * fit.lineH;
-    var topY = Math.max(H * 0.5, H - 100 - blockH);
-    P.drawChromeBlock(ctx, fit.lines, fit.size, fit.lineH, W / 2, topY, P.between(rng, -0.02, 0.02));
+    ctx.fillStyle = '#1c1640'; ctx.fillRect(0, 0, W, H);
+    drawCover(ctx, img, cropBottomFrac || 0);
+    downsampleBlur(ctx, canvas, 1 / 18, 'screen', 0.16);
+    // 底部压暗，托住字幕
+    var scrim = ctx.createLinearGradient(0, H * 0.42, 0, H);
+    scrim.addColorStop(0, 'rgba(12,8,36,0)');
+    scrim.addColorStop(0.55, 'rgba(12,8,36,0.42)');
+    scrim.addColorStop(1, 'rgba(12,8,36,0.8)');
+    ctx.fillStyle = scrim; ctx.fillRect(0, H * 0.42, W, H * 0.58);
+    P.scatterSparkles(ctx, rng, 5, ['#ffffff', '#fff2a8', '#ffd0f4'], 0.05, 0.4);
+    // 句子字幕：白字 + 柔和阴影，左对齐压在底部
+    var fit = P.fitText(ctx, text, W * 0.86, 3, [76, 68, 60, 54, 48, 42, 38], '900', CN);
+    var lineH = fit.lineH || Math.round(fit.size * 1.28);
+    var lastBaseline = H - 92;
+    var firstBaseline = lastBaseline - lineH * (fit.lines.length - 1);
+    ctx.save();
+    ctx.font = '900 ' + fit.size + 'px ' + CN;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.shadowColor = 'rgba(8,6,30,0.55)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 5;
+    ctx.fillStyle = '#ffffff';
+    for (var i = 0; i < fit.lines.length; i++) {
+      ctx.fillText(fit.lines[i], 64, firstBaseline + i * lineH);
+    }
+    ctx.restore();
     P.smallTag(ctx, 42, 44, '★ AI · 2000');
     P.drawDateStamp(ctx, rng, W - 44, 82);
-    P.addGrain(ctx, rng, 0.07);
-    P.addScanlines(ctx, 0.035);
+    P.addGrain(ctx, rng, 0.06);
+    P.addScanlines(ctx, 0.03);
     ctx.restore();
   }
 

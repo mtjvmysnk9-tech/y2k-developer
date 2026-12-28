@@ -1,7 +1,7 @@
-/* 千禧显影机 · 页面交互 */
+/* 千禧显影机 · 页面交互（登录 / 显影 / 记录 / 我的） */
 (function () {
   'use strict';
-  var P = window.Y2KPoster, PH = window.Y2KPhoto, AI = window.Y2KAi;
+  var P = window.Y2KPoster, PH = window.Y2KPhoto, AI = window.Y2KAi, Api = window.Y2KApi;
   function $(id) { return document.getElementById(id); }
 
   var EXAMPLES = [
@@ -59,21 +59,193 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2400);
   }
 
-  /* ---------- 模式切换 ---------- */
+  /* ================= 登录 / 账号 ================= */
+
+  var authMode = 'login';
+  var authBusy = false;
+
+  function setAuthMode(m) {
+    authMode = m;
+    Array.prototype.forEach.call($('authSeg').querySelectorAll('.seg-btn'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-auth') === m);
+    });
+    $('btnAuthSubmit').textContent = m === 'login' ? '登录' : '注册并进入';
+    $('authPass').setAttribute('autocomplete', m === 'login' ? 'current-password' : 'new-password');
+    hideAuthErr();
+  }
+  function showAuthErr(msg) { var el = $('authErr'); el.textContent = msg; el.hidden = false; }
+  function hideAuthErr() { $('authErr').hidden = true; }
+
+  $('authSeg').addEventListener('click', function (e) {
+    var b = e.target.closest('.seg-btn');
+    if (b) setAuthMode(b.getAttribute('data-auth'));
+  });
+  $('btnAuthSubmit').addEventListener('click', submitAuth);
+  $('authPass').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) submitAuth(); });
+  $('authUser').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) $('authPass').focus(); });
+
+  async function submitAuth() {
+    if (authBusy) return;
+    var username = $('authUser').value.trim();
+    var password = $('authPass').value;
+    if (username.length < 2) { showAuthErr('先填用户名（2–20 位）'); return; }
+    if (password.length < 6) { showAuthErr('密码至少 6 位'); return; }
+    authBusy = true;
+    var btn = $('btnAuthSubmit');
+    var oldText = btn.textContent;
+    btn.disabled = true; btn.textContent = '请稍候…';
+    hideAuthErr();
+    var res = await Api.request('POST', authMode === 'login' ? '/api/auth/login' : '/api/auth/register',
+      { body: { username: username, password: password }, token: '' });
+    authBusy = false; btn.disabled = false; btn.textContent = oldText;
+    if (!res.ok || !res.data || !res.data.token) {
+      showAuthErr(Api.errorText(res, '登录失败，稍后再试'));
+      return;
+    }
+    Api.saveAuth({ token: res.data.token, user: res.data.user });
+    $('authPass').value = '';
+    enterMain();
+    toast(authMode === 'login' ? '欢迎回来，' + res.data.user.name : '注册成功，欢迎你 ' + res.data.user.name);
+  }
+
+  $('btnGuest').addEventListener('click', async function () {
+    if (authBusy) return;
+    authBusy = true;
+    var btn = $('btnGuest');
+    btn.disabled = true; btn.textContent = '正在进入…';
+    hideAuthErr();
+    var res = await Api.request('POST', '/api/auth/guest', { body: {}, token: '' });
+    authBusy = false; btn.disabled = false; btn.textContent = '游客登录，先逛逛';
+    if (!res.ok || !res.data || !res.data.token) {
+      showAuthErr(Api.errorText(res, '游客通道暂时进不去，稍后再试'));
+      return;
+    }
+    Api.saveAuth({ token: res.data.token, user: res.data.user });
+    enterMain();
+    toast('已用游客身份进入，随便逛逛吧');
+  });
+
+  function showView(id) {
+    $('viewAuth').hidden = id !== 'auth';
+    $('viewMain').hidden = id !== 'main';
+  }
+  function enterMain() {
+    renderUser();
+    renderMe();
+    showView('main');
+    switchTab('make');
+    setTimeout(function () { AI.warmup(); }, 600);
+  }
+  function leaveToAuth() {
+    showView('auth');
+    setAuthMode('login');
+  }
+
+  function currentUser() {
+    var a = Api.loadAuth();
+    return (a && a.user) || null;
+  }
+  function firstChar(name) {
+    return String(name || '游').trim().charAt(0) || '游';
+  }
+  function renderUser() {
+    var u = currentUser();
+    if (!u) return;
+    $('userName').textContent = u.name;
+    $('userAvatar').textContent = firstChar(u.name);
+  }
+  function renderMe() {
+    var u = currentUser();
+    if (!u) return;
+    $('meName').textContent = u.name;
+    $('meAvatar').textContent = firstChar(u.name);
+    var isGuest = u.kind === 'guest';
+    $('meKind').textContent = isGuest ? '游客' : '账号用户';
+    $('meKind').classList.toggle('guest', isGuest);
+    $('meGens').textContent = u.gens || 0;
+    var days = 1;
+    if (u.created_at) {
+      var t = Date.parse(u.created_at);
+      if (!isNaN(t)) days = Math.max(1, Math.ceil((Date.now() - t) / 86400000));
+    }
+    $('meDays').textContent = days;
+  }
+
+  async function refreshMe() {
+    var auth = Api.loadAuth();
+    if (!auth || !auth.token) return;
+    var res = await Api.request('GET', '/api/auth/me');
+    if (res.ok && res.data && res.data.user) {
+      auth.user = res.data.user;
+      Api.saveAuth(auth);
+      renderUser();
+      renderMe();
+    } else if (res.status === 401) {
+      Api.clearAuth();
+      leaveToAuth();
+      toast('登录已过期，请重新登录');
+    }
+  }
+
+  var activeTab = 'make';
+  function switchTab(tab) {
+    activeTab = tab;
+    $('pageMake').hidden = tab !== 'make';
+    $('pageHistory').hidden = tab !== 'history';
+    $('pageMe').hidden = tab !== 'me';
+    Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+    });
+    if (tab === 'history') renderHistory();
+    if (tab === 'me') refreshMe();
+    window.scrollTo({ top: 0 });
+  }
+  document.querySelector('.tabbar').addEventListener('click', function (e) {
+    var b = e.target.closest('.tab-btn');
+    if (b) switchTab(b.getAttribute('data-tab'));
+  });
+  $('userChip').addEventListener('click', function () { switchTab('me'); });
+
+  $('btnLogout').addEventListener('click', async function () {
+    var auth = Api.loadAuth();
+    if (auth && auth.token) {
+      try { await Api.request('POST', '/api/auth/logout', { body: {} }); } catch (e) { /* ignore */ }
+    }
+    Api.clearAuth();
+    leaveToAuth();
+    toast('已退出登录');
+  });
+
+  function bumpGenCount() {
+    var auth = Api.loadAuth();
+    if (!auth || !auth.token) return;
+    Api.request('POST', '/api/gen', { body: {} }).then(function (res) {
+      if (res.ok && res.data && typeof res.data.gens === 'number') {
+        var a = Api.loadAuth();
+        if (a && a.user) {
+          a.user.gens = res.data.gens;
+          Api.saveAuth(a);
+          renderMe();
+        }
+      }
+    });
+  }
+
+  /* ================= 模式切换 ================= */
+
   function setMode(m) {
     state.mode = m;
     var isText = m === 'text';
     $('modeText').classList.toggle('active', isText);
     $('modePhoto').classList.toggle('active', !isText);
-    $('modeText').setAttribute('aria-selected', isText ? 'true' : 'false');
-    $('modePhoto').setAttribute('aria-selected', !isText ? 'true' : 'false');
     $('panelText').hidden = !isText;
     $('panelPhoto').hidden = isText;
   }
   $('modeText').addEventListener('click', function () { setMode('text'); });
   $('modePhoto').addEventListener('click', function () { setMode('photo'); });
 
-  /* ---------- 文案模式 ---------- */
+  /* ================= 文案模式 ================= */
+
   var input = $('sentence');
   function updateCounter() {
     $('counter').textContent = input.value.length + '/' + MAXLEN;
@@ -102,7 +274,8 @@
     });
   }
 
-  /* ---------- 结果区 ---------- */
+  /* ================= 结果区 ================= */
+
   function showResult() {
     resultEl.hidden = false;
     resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -114,12 +287,7 @@
     outCtx.restore();
   }
   function setEngineTabs(mode) {
-    if (mode === 'text') {
-      engineTabs.hidden = false;
-      tabLocal.hidden = false; tabAi.hidden = false;
-    } else {
-      engineTabs.hidden = true;
-    }
+    engineTabs.hidden = mode !== 'text';
   }
   function setTabActive(view) {
     tabLocal.classList.toggle('active', view === 'local');
@@ -130,21 +298,20 @@
     if (cls) tabAi.classList.add(cls);
     aiTabState.textContent = label;
   }
-  function setNote(text, good) {
+  function setNote(text) {
     noteEl.textContent = text;
-    noteEl.classList.toggle('good', !!good);
   }
 
   engineTabs.addEventListener('click', function (e) {
-    var btn = e.target.closest('.engine-tab');
+    var btn = e.target.closest('.seg-btn');
     if (!btn || state.resultMode !== 'text') return;
     state.aiTouched = true;
     if (btn.getAttribute('data-engine') === 'local') {
       state.activeView = 'local';
-      drawActive(); setTabActive('local'); setNote(state.noteLocal, false);
+      drawActive(); setTabActive('local'); setNote(state.noteLocal);
     } else if (state.aiReady) {
       state.activeView = 'ai';
-      drawActive(); setTabActive('ai'); setNote(state.noteAi, true);
+      drawActive(); setTabActive('ai'); setNote(state.noteAi);
     } else if (btn.classList.contains('fail')) {
       toast('AI 通道今天排满了，先看本机海报 ✦');
     } else {
@@ -174,10 +341,11 @@
     setEngineTabs('text');
     setTabActive('local');
     setAiTab('busy', '绘制中…');
-    setNote(state.noteLocal, false);
+    setNote(state.noteLocal);
     drawActive();
     showResult();
     saveHistory(text);
+    bumpGenCount();
 
     // —— AI 插画：后台通道 ——
     var ac = new AbortController();
@@ -199,13 +367,15 @@
         img.onload = function () {
           URL.revokeObjectURL(url);
           if (gen !== state.genId) return;
-          try { PH.composeAi(state.aiCanvas, img, text, seed); } catch (e) { aiFail(); return; }
+          try {
+            PH.composeAi(state.aiCanvas, img, text, seed, engine === 'pollinations' ? 0.07 : 0);
+          } catch (e) { aiFail(); return; }
           state.aiReady = true;
           state.noteAi = 'AI 生成 · ' + (engine === 'flux' ? 'FLUX.1-schnell 公共算力' : 'Pollinations 公共算力') + ' + 你的原话排版';
           setAiTab('ready', engine === 'flux' ? '✦ FLUX.1 就绪' : '✦ 就绪');
           if (!state.aiTouched) {
             state.activeView = 'ai';
-            drawActive(); setTabActive('ai'); setNote(state.noteAi, true);
+            drawActive(); setTabActive('ai'); setNote(state.noteAi);
           }
         };
         img.onerror = function () { URL.revokeObjectURL(url); if (gen === state.genId) aiFail(); };
@@ -223,7 +393,8 @@
 
   $('btnText').addEventListener('click', function () { runText(input.value); });
 
-  /* ---------- 照片模式 ---------- */
+  /* ================= 照片模式 ================= */
+
   var photoInput = $('photoInput');
   var dropzone = $('dropzone');
 
@@ -255,9 +426,10 @@
     state.activeView = 'local';
     state.noteLocal = '本机 CCD 滤镜 · ' + PRESET_NAMES[state.preset] + ' · 照片不上传 · 无需联网';
     setEngineTabs('photo');
-    setNote(state.noteLocal, false);
+    setNote(state.noteLocal);
     drawActive();
     showResult();
+    bumpGenCount();
   }
 
   dropzone.addEventListener('click', function () { photoInput.click(); });
@@ -293,7 +465,8 @@
     runPhoto(true);
   });
 
-  /* ---------- 底部操作 ---------- */
+  /* ================= 底部操作 ================= */
+
   $('btnAgain').addEventListener('click', function () {
     if (state.resultMode === 'text') {
       var t = input.value.trim() || state.text;
@@ -319,7 +492,8 @@
     }, 'image/png');
   });
 
-  /* ---------- 本机显影记录（只存文字模式的缩略图，不存照片） ---------- */
+  /* ================= 本机显影记录（只存文字模式的缩略图，不存照片） ================= */
+
   function loadHistory() {
     try {
       var raw = localStorage.getItem(HIST_KEY);
@@ -343,27 +517,32 @@
     state.history.unshift({ t: text, thumb: thumb });
     if (state.history.length > 10) state.history.length = 10;
     persistHistory();
-    renderHistory();
+    if (activeTab === 'history') renderHistory();
   }
   function renderHistory() {
-    var strip = $('historyStrip');
-    strip.innerHTML = '';
-    $('history').hidden = state.history.length === 0;
+    var grid = $('historyGrid');
+    grid.innerHTML = '';
+    var has = state.history.length > 0;
+    $('historyEmpty').hidden = has;
+    $('btnClearHistory').hidden = !has;
     state.history.forEach(function (item) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'history-item';
-      b.title = item.t;
+      b.className = 'history-card';
       var im = document.createElement('img');
       im.alt = item.t;
       im.src = item.thumb;
+      var s = document.createElement('span');
+      s.textContent = item.t;
       b.appendChild(im);
+      b.appendChild(s);
       b.addEventListener('click', function () {
+        switchTab('make');
         input.value = item.t;
         updateCounter();
         runText(item.t);
       });
-      strip.appendChild(b);
+      grid.appendChild(b);
     });
   }
   $('btnClearHistory').addEventListener('click', function () {
@@ -373,11 +552,16 @@
     toast('已清空这台设备上的显影记录');
   });
 
-  /* ---------- 启动 ---------- */
+  /* ================= 启动 ================= */
+
   renderChips();
   loadHistory();
-  renderHistory();
   updateCounter();
-  // 提前唤醒 AI 公共空间，省得第一次等冷启动
-  setTimeout(function () { AI.warmup(); }, 800);
+  var savedAuth = Api.loadAuth();
+  if (savedAuth && savedAuth.token) {
+    enterMain();
+    refreshMe();
+  } else {
+    leaveToAuth();
+  }
 })();

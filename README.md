@@ -1,37 +1,51 @@
-# 千禧显影机 Y2K Expression Developer
+# 千禧显影机（Y2K Expression Developer）交付包
 
-把你想说的一句话，冲印成一张 Y2K（千禧年）风格的图 —— 琢玉创变官 · Y2K 小组 互动实验展「Unfiltered Realness · 不滤镜真我」配套网页。
+把想说的话冲印成一张 Y2K（千禧年）风格的图，或把一张照片一键变成千禧 CCD。带登录：游客一键进入 / 用户名 + 密码注册登录；管理员后台只看「谁登录过、每个人生成了几次」，看不到用户输入的文字和生成的图片。前端是静态站点（GitHub Pages），后端是 Supabase 免费版 Edge Function（单文件接口，函数名 `y2k`），数据存 PostgreSQL。
 
-纯静态单页，不依赖后端与构建工具；照片只在本机浏览器里处理，不上传。
+## 线上地址
 
-在线地址：https://mtjvmysnk9-tech.github.io/y2k-developer/
+- **网站**：`https://mtjvmysnk9-tech.github.io/y2k-developer/`
+- **管理后台**：`https://mtjvmysnk9-tech.github.io/y2k-developer/admin.html`
+- **接口**：`https://fqbkcxyojogknhbashng.supabase.co/functions/v1/y2k`（健康检查：`.../y2k/api/health`）
 
-## 要点
+## 管理员
 
-- 写一句话出 Y2K 图：≤48 字。先秒出一张「本机海报」；后台同时请 AI 画「AI 插画」，画好自动切换，两张图随时点标签来回切
-- 风格锁死：不管写什么，画面风格都由固定提示词锁在 2000 年（Y2K aesthetic / retro-futurism / chrome / holographic…）；你的原话不参与风格，只作为底部铬字排版叠在图上
-- 本机海报 5 种变体：全息 HOLO / 落日网格 SYNTH / 老窗口 WIN98 / 液态铬 CHROME / 星尘 DREAM，纯 Canvas 生成，不联网也能出图
-- AI 插画：中文句子 → Pollinations 文本模型写成英文画面描述（超时或失败时用 10 组关键词兜底）→ FLUX.1-schnell 公共空间（首选）→ Pollinations 图片（兜底，402 按 Retry-After 自动排队，5xx 自动重试）→ 叠原话铬字、「★ AI · 2000」标签与日期戳
-- 传张照片 → 千禧 CCD：低清柔化 + 高光溢出 + 轻微色散 + 全息边框 + 日期戳，银蓝 CCD / 粉紫梦核 / 蜜桃汽水三种味道
-- 显影记录：文字模式的缩略图存本机 localStorage（最多 10 张，同一句去重，可一键清空），照片模式不存
-- 标注诚实：AI 图左上角带「★ AI · 2000」，本机图不带；每张图下面写明来源
+- 账号：`admin`
+- 初始口令：`y2k-admin-2026`
 
-## 目录
+## 目录结构
 
-| 文件 | 内容 |
+| 路径 | 内容 |
 | --- | --- |
-| `index.html` | 单页结构与文案 |
-| `css/style.css` | Y2K 粉紫全息样式：Win98 窗口、铬字标题、跑马灯 |
-| `js/poster.js` | 本机海报引擎：5 种变体、铬字排版、颗粒 / 扫描线 / 暗角、日期戳、条码 |
-| `js/ccd.js` | 照片 CCD 滤镜与 AI 图合成（方图底部裁切、底部压暗、铬字叠放） |
-| `js/ai.js` | AI 通道：翻译、关键词兜底、FLUX、Pollinations 排队重试 |
-| `js/app.js` | 页面交互：输入、模式切换、引擎切换、保存图片、显影记录 |
+| `index.html` | 主页面：登录 → 显影（写一句话 / 传张照片）· 记录 · 我的 |
+| `admin.html` | 管理后台：登录名单 + 每人生成次数 + 今日统计 |
+| `css/style.css` | 蓝白 App 风格样式（卡片、底部标签栏） |
+| `js/poster.js` | 本机海报引擎：5 种变体、铬字排版、颗粒 / 扫描线 / 日期戳 |
+| `js/ccd.js` | 照片 CCD 滤镜 + AI 图合成（底部裁水印、字幕叠放） |
+| `js/ai.js` | AI 插画通道：翻译 → FLUX.1-schnell → Pollinations 兜底（402 自动排队） |
+| `js/api.js` / `js/config.js` | 接口封装 / 接口地址 |
+| `js/app.js` / `js/admin.js` | 主页面交互 / 后台交互 |
+| `supabase/y2k-schema.sql` | 建表脚本（含管理员种子） |
+| `supabase/y2k-function.ts` | Edge Function 单文件源码（部署时文件名 `index.ts`） |
+| `DEPLOY.md` | 部署手册（Supabase 两步 + GitHub 建仓库） |
 
-## 本地运行
+## 隐私边界
 
-克隆后双击 `index.html` 即可；AI 插画需要联网，其余全部离线可用。
+- 前端只上报「生成了一次」计数：`POST /api/gen` 不带任何文字或图片；输入的文字、上传的照片、生成的图片都只留在浏览器里。
+- 后台接口只返回：昵称、游客/账号、生成次数、注册时间、最近活跃、最近生成；不存也不返回任何内容。
+- 显影记录（缩略图）只存本机 localStorage，最多 10 张，清空本机数据即删除。
 
-## 边界
+## 本地运行（可选）
 
-- AI 走的是公共免费算力，没有自己的服务器和密钥：FLUX.1-schnell 匿名额度很小（实测同一网络连续几次之后就被拒绝，且不会按整点重置），Pollinations 图片免费额度是每个网络 45 秒 1 张。被限流就按提示排队重试；仍然失败时页面提示「AI 通道排满了」，本机海报照常出图，不会卡在转圈。
-- 照片只在本机浏览器里读取和绘制，不上传、不落盘；显影记录只保存文字模式的缩略图，清空本机数据会一并删除。
+```
+cd y2k-developer
+python -m http.server 8787 --bind 127.0.0.1
+```
+
+另开终端起本地接口（内存模式，关掉即清空）：
+
+```
+Y2K_PORT=8789 deno run --allow-net --allow-env supabase/y2k-function.ts
+```
+
+浏览器打开 `http://127.0.0.1:8787/index.html?api=http://127.0.0.1:8789`（`?api=` 只用于本地联调，线上不带）。

@@ -8,14 +8,14 @@
   var TEXT = 'https://text.pollinations.ai/';
   var IMG = 'https://image.pollinations.ai/prompt/';
 
-  var STYLE = 'Y2K aesthetic, year 2000 retro-futurism, dreamy, glossy, iridescent chrome, holographic, sparkles, high quality digital illustration';
-  var NEG = 'no text, no letters, no words, no watermark, no signature';
+  var STYLE = 'Y2K aesthetic, year 2000 retro-futurism, glossy 3D illustration, soft pastel gradient, iridescent chrome, sparkles, dreamy light, clean composition, high detail';
+  var NEG = 'no text, no letters, no words, no watermark, no signature, no people, no faces';
 
   var SCENES = [
     { k: ['上班', '工作', '打工', '加班', '累', '躺平', '摆烂', '辞职', '内卷', '不想干', '烦'], p: 'a dreamy year 2000 bedroom at night, glowing CRT monitor and flip phone, floating CD discs, a sleeping cat, soft blue and pink light' },
     { k: ['爱', '喜欢', '心动', '暗恋', '恋爱', '想你', '宝贝', '男朋友', '女朋友'], p: 'glossy pink y2k hearts floating over a chrome sea, love letter and flip phone charms, sparkles, dreamy' },
     { k: ['未来', '梦想', '想成为', '野心', '成功', '上岸', '加油', '冲'], p: 'a chrome rocket flying over a glowing year 2000 city under a starry sky, silver bubbles and starbursts' },
-    { k: ['难过', '哭', 'emo', '孤独', '失眠', '焦虑', '压力', '伤心', '失落'], p: 'a melancholic year 2000 anime scene, a girl by a rainy window with a glowing fish tank, blue and violet tones, lo-fi mood' },
+    { k: ['难过', '哭', 'emo', '孤独', '失眠', '焦虑', '压力', '伤心', '失落'], p: 'a rainy night window with a glowing fish tank, a CD player and tangled earphones on the windowsill, a cup of hot tea, blue and violet tones, lo-fi mood' },
     { k: ['开心', '快乐', '夏天', '暑假', '海', '旅行', '毕业', '假期', '周末', '玩'], p: 'sunset beach in year 2000, palm trees, ocean waves, chrome sunglasses and an inflatable ring, pink and orange sky, dreamy film look' },
     { k: ['朋友', '闺蜜', '我们', '一起', '友谊', '同桌', '室友'], p: 'two cute flip phones with heart charms and friendship bracelets, y2k scrapbook collage, pastel pink and blue, sparkles' },
     { k: ['钱', '暴富', '发财', '富', '中奖', '工资'], p: 'shiny golden CDs and chrome coins floating in a dreamy pastel sky, y2k, sparkles everywhere' },
@@ -48,7 +48,7 @@
     var ac = new AbortController();
     var timer = setTimeout(function () { ac.abort(); }, timeoutMs || 12000);
     try {
-      var q = 'You are an art director for Y2K (year 2000) aesthetic posters. Read the Chinese sentence and write ONE short English image prompt (max 24 words) for a dreamy Y2K scene that captures its mood. Describe scene, objects and colors only. No text, no letters, no watermark. Output the prompt only.\n\n句子：' + text;
+      var q = 'You are an art director for Y2K (year 2000) aesthetic posters. Read the Chinese sentence and write ONE short English image prompt (max 22 words) for a dreamy Y2K still-life or scenery scene that captures its mood. Prefer objects and places (CDs, flip phones, chrome hearts, CRT screens, beaches, skies) over people. No faces, no text, no watermark. Output the prompt only.\n\n句子：' + text;
       var r = await fetch(TEXT + encodeURIComponent(q), { signal: ac.signal, headers: { 'Accept': 'text/plain' } });
       if (!r.ok) return null;
       var s = (await r.text()).trim();
@@ -103,7 +103,7 @@
     var onAbort = function () { ac.abort(); };
     if (outerSignal) outerSignal.addEventListener('abort', onAbort, { once: true });
     try {
-      var url = IMG + encodeURIComponent(prompt) + '?width=1024&height=1024&seed=' + ((seed >>> 0) % 2147483647) + '&nologo=true';
+      var url = IMG + encodeURIComponent(prompt) + '?width=768&height=1024&seed=' + ((seed >>> 0) % 2147483647) + '&nologo=true';
       var waited = false, softRetries = 0;
       for (;;) {
         var r = await fetch(url, { signal: ac.signal });
