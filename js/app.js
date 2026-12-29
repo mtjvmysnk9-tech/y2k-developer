@@ -601,7 +601,8 @@
           URL.revokeObjectURL(url);
           if (gen !== state.genId) return;
           try {
-            PH.composeAi(state.aiCanvas, img, text, seed, engine === 'pollinations' ? 0.07 : 0);
+            // 智谱免费模型会在右下角打「AI生成」，裁掉底部 9% 再合成；Pollinations 底部也有一条水印
+            PH.composeAi(state.aiCanvas, img, text, seed, engine === 'zhipu' ? 0.09 : (engine === 'pollinations' ? 0.07 : 0));
           } catch (e) { aiFail(); return; }
           hideStage();
           drawResult();
