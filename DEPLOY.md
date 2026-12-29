@@ -41,13 +41,13 @@
 
 ✅ 成功标志：仓库页显示 "Quick setup"，地址栏是 `github.com/mtjvmysnk9-tech/y2k-developer`。
 回一句「建好了」，Agent 会把代码推上去（`main` 分支给 GitHub Pages + `gh-pages` 分支），再线上复验：
-`https://mtjvmysnk9-tech.github.io/y2k-developer/` 和 `.../admin.html`。
+`https://mtjvmysnk9-tech.github.io/y2k-developer/`。
 
 ## 管理员与使用
 
-- 管理后台：`https://mtjvmysnk9-tech.github.io/y2k-developer/admin.html`（网站登录页底部「我是管理员 →」也能进）
-- 账号：`admin`　初始口令：`y2k-admin-2026`
-- 后台只显示：登录名单（昵称、游客/账号、生成次数、注册时间、最近活跃、最近生成）和今日统计；**看不到**任何用户输入的文字或生成的图片——这些数据从未发给服务器。
+- 网站只有一个页面：`https://mtjvmysnk9-tech.github.io/y2k-developer/`
+- 管理员账号：`admin`　初始口令：`y2k-admin-2026`
+- 用法：打开网站 → 登录框填管理员账号密码 → 登录 → 同一页面直接显示管理后台（登录名单：昵称、游客/账号、生成次数、注册时间、最近活跃、最近生成 + 今日统计）；**看不到**任何用户输入的文字或生成的图片——这些数据从未发给服务器。普通用户和游客登录后只看到显影 / 记录 / 我的，没有后台入口。
 - 改管理员口令：重新生成 pbkdf2 哈希（`pbkdf2$120000$盐$哈希`）后在 SQL Editor 执行
   `update app.y2k_admins set pass_hash = '...' where username = 'admin';`
 

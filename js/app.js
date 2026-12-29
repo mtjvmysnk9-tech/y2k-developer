@@ -97,6 +97,18 @@
     hideAuthErr();
     var res = await Api.request('POST', authMode === 'login' ? '/api/auth/login' : '/api/auth/register',
       { body: { username: username, password: password }, token: '' });
+    if (!res.ok && res.status === 401 && authMode === 'login') {
+      // 不是普通账号 → 再试管理员账号（管理员在同一个登录框进入后台）
+      var adm = await Api.request('POST', '/api/admin/login', { body: { username: username, password: password }, token: '' });
+      if (adm.ok && adm.data && adm.data.token) {
+        Api.saveAdmin({ token: adm.data.token, admin: adm.data.admin, expires_at: adm.data.expires_at });
+        authBusy = false; btn.disabled = false; btn.textContent = oldText;
+        $('authPass').value = '';
+        enterAdmin();
+        toast('管理员已登录，进入后台');
+        return;
+      }
+    }
     authBusy = false; btn.disabled = false; btn.textContent = oldText;
     if (!res.ok || !res.data || !res.data.token) {
       showAuthErr(Api.errorText(res, '登录失败，稍后再试'));
@@ -128,6 +140,7 @@
   function showView(id) {
     $('viewAuth').hidden = id !== 'auth';
     $('viewMain').hidden = id !== 'main';
+    $('viewAdmin').hidden = id !== 'admin';
   }
   function enterMain() {
     renderUser();
@@ -552,13 +565,114 @@
     toast('已清空这台设备上的显影记录');
   });
 
+  /* ================= 管理后台（管理员账号登录后在同一页面显示） ================= */
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function adminToken() {
+    var a = Api.loadAdmin();
+    return (a && a.token) || '';
+  }
+  function enterAdmin() {
+    showView('admin');
+    window.scrollTo({ top: 0 });
+    loadAdminOverview();
+  }
+  async function loadAdminOverview() {
+    var res = await Api.request('GET', '/api/admin/overview', { token: adminToken() });
+    if (res.status === 401) {
+      Api.clearAdmin();
+      leaveToAuth();
+      toast('管理员登录已过期，请重新登录');
+      return;
+    }
+    if (!res.ok || !res.data || !res.data.totals) {
+      toast(Api.errorText(res, '数据加载失败，稍后再试'));
+      return;
+    }
+    renderAdminOverview(res.data);
+  }
+  function renderAdminOverview(data) {
+    var t = data.totals;
+    $('stUsers').textContent = t.users;
+    $('stGens').textContent = t.gens;
+    $('stTodayActive').textContent = t.today_active;
+    $('stTodayGens').textContent = t.today_gens;
+    $('stAccounts').textContent = t.accounts;
+    $('stGuests').textContent = t.guests;
+    $('admUpdated').textContent = '更新于 ' + fmtTime(data.generated_at);
+
+    var list = $('userList');
+    list.innerHTML = '';
+    if (!data.users || !data.users.length) {
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.innerHTML = '<b>✦</b>还没有人登录过';
+      list.appendChild(empty);
+      return;
+    }
+    data.users.forEach(function (u) {
+      var row = document.createElement('div');
+      row.className = 'user-row';
+
+      var main = document.createElement('div');
+      main.className = 'u-main';
+      var nameEl = document.createElement('div');
+      nameEl.className = 'u-name';
+      var nm = document.createElement('span');
+      nm.textContent = u.name;
+      var badge = document.createElement('span');
+      badge.className = 'badge' + (u.kind === 'guest' ? ' guest' : '');
+      badge.textContent = u.kind === 'guest' ? '游客' : '账号';
+      nameEl.appendChild(nm);
+      nameEl.appendChild(badge);
+
+      var sub = document.createElement('div');
+      sub.className = 'u-sub';
+      var parts = ['注册 ' + fmtTime(u.created_at), '最近活跃 ' + fmtTime(u.last_seen_at)];
+      if (u.last_gen_at) parts.push('最近生成 ' + fmtTime(u.last_gen_at));
+      sub.textContent = parts.join(' · ');
+
+      main.appendChild(nameEl);
+      main.appendChild(sub);
+
+      var gens = document.createElement('div');
+      gens.className = 'u-gens';
+      gens.textContent = String(u.gens);
+      var unit = document.createElement('small');
+      unit.textContent = '次';
+      gens.appendChild(unit);
+
+      row.appendChild(main);
+      row.appendChild(gens);
+      list.appendChild(row);
+    });
+  }
+  $('btnAdmRefresh').addEventListener('click', function () {
+    loadAdminOverview();
+    toast('已刷新');
+  });
+  $('btnAdminLogout').addEventListener('click', async function () {
+    try { await Api.request('POST', '/api/admin/logout', { body: {}, token: adminToken() }); } catch (e) { /* ignore */ }
+    Api.clearAdmin();
+    leaveToAuth();
+    toast('已退出管理后台');
+  });
+
   /* ================= 启动 ================= */
 
   renderChips();
   loadHistory();
   updateCounter();
   var savedAuth = Api.loadAuth();
-  if (savedAuth && savedAuth.token) {
+  if (adminToken()) {
+    enterAdmin();
+  } else if (savedAuth && savedAuth.token) {
     enterMain();
     refreshMe();
   } else {

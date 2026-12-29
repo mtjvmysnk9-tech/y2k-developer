@@ -62,8 +62,6 @@ input, textarea { font-family: inherit; }
 .divider { display: flex; align-items: center; gap: 10px; margin: 16px 0 2px; color: var(--ink-3); font-size: 12px; }
 .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .auth-note { margin-top: 14px; font-size: 12px; line-height: 1.7; color: var(--ink-3); }
-.auth-foot { text-align: center; margin-top: 18px; }
-.auth-foot a { font-size: 13px; color: var(--ink-3); text-decoration: none; }
 
 /* ---------- 通用卡片 / 按钮 ---------- */
 .card {
@@ -228,8 +226,6 @@ input, textarea { font-family: inherit; }
 .privacy-card { font-size: 12.5px; line-height: 1.75; color: var(--ink-2); }
 .privacy-card b { color: var(--ink); }
 #btnLogout { margin-top: 16px; color: #d7524e; border-color: #f6d7d6; }
-.me-foot { text-align: center; margin-top: 16px; }
-.me-foot a { font-size: 13px; color: var(--ink-3); text-decoration: none; }
 
 /* ---------- 底部标签栏 ---------- */
 .tabbar {

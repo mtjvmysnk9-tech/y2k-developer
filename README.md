@@ -1,30 +1,29 @@
 # 千禧显影机（Y2K Expression Developer）交付包
 
-把想说的话冲印成一张 Y2K（千禧年）风格的图，或把一张照片一键变成千禧 CCD。带登录：游客一键进入 / 用户名 + 密码注册登录；管理员后台只看「谁登录过、每个人生成了几次」，看不到用户输入的文字和生成的图片。前端是静态站点（GitHub Pages），后端是 Supabase 免费版 Edge Function（单文件接口，函数名 `y2k`），数据存 PostgreSQL。
+把想说的话冲印成一张 Y2K（千禧年）风格的图，或把一张照片一键变成千禧 CCD。带登录：游客一键进入 / 用户名 + 密码注册登录；**管理员用管理员账号在同一个登录框登录，就直接进入管理后台**（登录名单 + 每人生成次数），看不到用户输入的文字和生成的图片。只有一个页面：前端是静态站点（GitHub Pages），后端是 Supabase 免费版 Edge Function（单文件接口，函数名 `y2k`），数据存 PostgreSQL。
 
 ## 线上地址
 
-- **网站**：`https://mtjvmysnk9-tech.github.io/y2k-developer/`
-- **管理后台**：`https://mtjvmysnk9-tech.github.io/y2k-developer/admin.html`
+- **网站（唯一入口）**：`https://mtjvmysnk9-tech.github.io/y2k-developer/`
 - **接口**：`https://fqbkcxyojogknhbashng.supabase.co/functions/v1/y2k`（健康检查：`.../y2k/api/health`）
 
 ## 管理员
 
 - 账号：`admin`
 - 初始口令：`y2k-admin-2026`
+- 用法：打开网站 → 在登录框填管理员账号密码 → 登录 → 直接进入管理后台
 
 ## 目录结构
 
 | 路径 | 内容 |
 | --- | --- |
-| `index.html` | 主页面：登录 → 显影（写一句话 / 传张照片）· 记录 · 我的 |
-| `admin.html` | 管理后台：登录名单 + 每人生成次数 + 今日统计 |
+| `index.html` | 唯一页面：登录 → 显影（写一句话 / 传张照片）· 记录 · 我的；管理员登录后同一页面显示管理后台 |
 | `css/style.css` | 蓝白 App 风格样式（卡片、底部标签栏） |
 | `js/poster.js` | 本机海报引擎：5 种变体、铬字排版、颗粒 / 扫描线 / 日期戳 |
 | `js/ccd.js` | 照片 CCD 滤镜 + AI 图合成（底部裁水印、字幕叠放） |
 | `js/ai.js` | AI 插画通道：翻译 → FLUX.1-schnell → Pollinations 兜底（402 自动排队） |
 | `js/api.js` / `js/config.js` | 接口封装 / 接口地址 |
-| `js/app.js` / `js/admin.js` | 主页面交互 / 后台交互 |
+| `js/app.js` | 页面交互：登录注册、显影、记录、我的、管理后台 |
 | `supabase/y2k-schema.sql` | 建表脚本（含管理员种子） |
 | `supabase/y2k-function.ts` | Edge Function 单文件源码（部署时文件名 `index.ts`） |
 | `DEPLOY.md` | 部署手册（Supabase 两步 + GitHub 建仓库） |
