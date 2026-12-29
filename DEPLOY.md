@@ -43,7 +43,7 @@
 | ModelScope 免费模型 | `MODELSCOPE_API_KEY` | 免费（每天登录送魔粒） | 免费池排队 1–9 分钟 | 绑定实名阿里云账号 |
 | 智谱 CogView-3-Flash | `ZHIPU_API_KEY` | 免费 | 10–20 秒 | 手机号注册 |
 
-另有 **DeepSeek（写画面描述）**：`DEEPSEEK_API_KEY`，只负责把一句话写成英文画面，本身不能画图。
+另有 **DeepSeek（备用）**：`DEEPSEEK_API_KEY`。绘图指令现在直接用你写的那句话当关键词（「帮我生成一张 Y2K 风格的图片，我的关键词是：…」+ 风格词），不再经过 DeepSeek 改写，不配也不影响出图。
 
 **智谱 CogView-3-Flash（免费、秒出，最省事）**
 1. 浏览器打开 https://bigmodel.cn ，点右上角**登录 / 注册**，用手机号注册并登录（如页面提示实名认证，按提示完成）。
@@ -65,13 +65,13 @@
 4. 打开 https://modelscope.cn/my/myaccesstoken → 新建访问令牌 → 复制 `ms-` 开头的这串。
 5. Supabase → Edge Functions → y2k → Secrets → 新增 `MODELSCOPE_API_KEY` = 这串 `ms-…` → **Save**。
 
-**DeepSeek（写画面描述）**
+**DeepSeek（备用，不配也能出图）**
 1. 浏览器打开 https://platform.deepseek.com/api_keys ，登录后点 **创建 API Key**，复制。
 2. 同样的地方（Edge Functions → y2k → Secrets）新增：Key 填 `DEEPSEEK_API_KEY`，Value 粘贴 → **Save**。
 
-✅ 成功标志：浏览器打开 `https://fqbkcxyojogknhbashng.supabase.co/functions/v1/y2k/api/ai/status`，看到类似 `{"providers":{"doubao":true,"modelscope":false,"zhipu":true,"deepseek":true}}`（哪项 true 就是哪项配好了）。
+✅ 成功标志：浏览器打开 `https://fqbkcxyojogknhbashng.supabase.co/functions/v1/y2k/api/ai/status`，看到类似 `{"providers":{"doubao":true,"modelscope":false,"zhipu":true,"deepseek":true}}`（doubao / modelscope / zhipu 哪项 true 就是哪家出图通道配好了；deepseek 是备用项，不影响出图）。
 
-> 可选 Secret：`ARK_IMAGE_MODEL`（默认 `doubao-seedream-5-5-261028`）、`ARK_IMAGE_SIZE`（默认 `2K`）、`ZHIPU_IMAGE_MODEL`（默认 `cogview-3-flash`）、`ZHIPU_IMAGE_SIZE`（默认 `864x1152`）、`MODELSCOPE_IMAGE_MODEL`（默认 `Tongyi-MAI/Z-Image-Turbo`，想换 `Qwen/Qwen-Image` 等更慢更高清的模型就填对应模型 ID）、`AI_IMAGE_DAILY_LIMIT`（每人每天 AI 出图上限，默认 30）、`AI_PROMPT_DAILY_LIMIT`（每人每天 DeepSeek 润色上限，默认 120）。改完 Secret 不用重新部署。
+> 可选 Secret：`ARK_IMAGE_MODEL`（默认 `doubao-seedream-5-5-261028`）、`ARK_IMAGE_SIZE`（默认 `2K`）、`ZHIPU_IMAGE_MODEL`（默认 `cogview-3-flash`）、`ZHIPU_IMAGE_SIZE`（默认 `864x1152`）、`MODELSCOPE_IMAGE_MODEL`（默认 `Tongyi-MAI/Z-Image-Turbo`，想换 `Qwen/Qwen-Image` 等更慢更高清的模型就填对应模型 ID）、`AI_IMAGE_DAILY_LIMIT`（每人每天 AI 出图上限，默认 30）、`AI_PROMPT_DAILY_LIMIT`（备用润色接口每人每天上限，默认 120）、`ZHIPU_DL_PROXY_BASE`（智谱原图取不回来时的图片中转，默认 `https://wsrv.nl/?url=`）。改完 Secret 不用重新部署。
 
 ## 第 3 步：建 GitHub 仓库（约 1 分钟，Agent 推代码）
 

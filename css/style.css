@@ -135,10 +135,6 @@ input, textarea { font-family: inherit; }
   white-space: nowrap;
 }
 .seg-btn.active { background: #fff; color: var(--ink); box-shadow: 0 2px 10px rgba(27, 33, 64, .12); }
-.seg-btn em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--ink-3); margin-left: 4px; }
-.seg-btn.ready em { color: #18a86b; }
-.seg-btn.busy em { color: #5a7bff; }
-.seg-btn.fail em { color: #e2534f; }
 
 /* ---------- 文字输入 ---------- */
 .ta-wrap { position: relative; margin-top: 14px; }
@@ -179,9 +175,31 @@ input, textarea { font-family: inherit; }
 .picked-info b { font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- 结果区 ---------- */
-.result-card .seg { margin-bottom: 2px; }
-.canvas-frame { border-radius: 16px; overflow: hidden; background: #e9ecf5; margin-top: 12px; aspect-ratio: 3 / 4; }
+.canvas-frame { position: relative; border-radius: 16px; overflow: hidden; background: #e9ecf5; margin-top: 12px; aspect-ratio: 3 / 4; }
 .canvas-frame canvas { width: 100%; height: 100%; display: block; }
+.ai-stage {
+  position: absolute; inset: 0; padding: 26px 28px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  text-align: center;
+  background:
+    radial-gradient(320px 260px at 18% 12%, rgba(122, 92, 255, .16), transparent 70%),
+    radial-gradient(320px 260px at 86% 88%, rgba(56, 200, 245, .18), transparent 70%),
+    linear-gradient(160deg, #f3f1ff, #fdf4ff 55%, #eef8ff);
+}
+.ai-stage .stage-ic {
+  width: 64px; height: 64px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 28px; color: #fff;
+  background: var(--grad);
+  box-shadow: 0 12px 30px rgba(84, 120, 255, .35);
+}
+.ai-stage.busy .stage-ic { animation: stagePulse 1.3s ease-in-out infinite; }
+.ai-stage.fail .stage-ic { background: #fff; color: #9aa3c0; border: 2px dashed #c6cfe6; box-shadow: none; }
+.ai-stage b { font-size: 16px; font-weight: 800; color: var(--ink); }
+.ai-stage .stage-sub { font-size: 12.5px; color: var(--ink-2); line-height: 1.6; max-width: 240px; }
+@keyframes stagePulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 12px 30px rgba(84, 120, 255, .35); }
+  50% { transform: scale(1.1); box-shadow: 0 16px 40px rgba(84, 120, 255, .5); }
+}
 .engine-note { margin-top: 12px; font-size: 12px; color: var(--ink-3); line-height: 1.55; min-height: 18px; }
 .result-actions { display: flex; gap: 10px; margin-top: 12px; }
 .result-actions .btn-primary { margin-top: 0; flex: 1.35; }

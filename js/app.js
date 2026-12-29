@@ -35,25 +35,24 @@
     { e: '🧿', g: 'linear-gradient(135deg,#3fa9ff,#7a5cff)' },
     { e: '🌈', g: 'linear-gradient(135deg,#ff8bd8,#ffe08a)' }
   ];
-  var AI_STATUS_LABEL = { deepseek: 'DeepSeek 想画面…', doubao: '豆包绘制中…', modelscope: 'ModelScope…', zhipu: '智谱绘制中…', flux: '绘制中…', pollinations: '排队中…' };
+  var AI_STATUS_LABEL = { doubao: '豆包绘制中…', modelscope: 'ModelScope…', zhipu: '智谱绘制中…', flux: '绘制中…', pollinations: '排队中…' };
   var ENGINE_LABEL = { doubao: '豆包 Seedream 在线生成', modelscope: 'ModelScope 在线生成', zhipu: '智谱 CogView 在线生成', flux: 'FLUX.1-schnell 公共算力', pollinations: 'Pollinations 公共算力' };
-  var ENGINE_TAB = { doubao: '✦ 豆包就绪', modelscope: '✦ 就绪', zhipu: '✦ 智谱就绪', flux: '✦ FLUX.1 就绪', pollinations: '✦ 就绪' };
   var AI_FAIL = {
-    ark_billing: { tab: '豆包欠费', note: '豆包的火山方舟账号欠费了，AI 插画暂停 —— 去火山引擎费用中心充值就能恢复；本机海报照常 Y2K ✦' },
-    ark_quota: { tab: '豆包没额度', note: '豆包的免费额度用完了 —— 到火山方舟控制台开通按量付费后恢复；本机海报照常 Y2K ✦' },
-    ark_forbidden: { tab: '豆包未开通', note: '豆包的 Key 无效或模型没开通 —— 去火山方舟控制台检查；本机海报照常 Y2K ✦' },
-    zhipu_auth: { tab: '智谱 Key 错', note: '智谱的 API Key 不对 —— 检查 Supabase 里的 ZHIPU_API_KEY；本机海报照常 Y2K ✦' },
-    zhipu_quota: { tab: '智谱没额度', note: '智谱的免费额度或余额用完了；本机海报照常 Y2K ✦' },
-    zhipu_timeout: { tab: '智谱超时', note: '智谱免费模型这次 75 秒没回话 —— 过一会儿再冲一张；本机海报照常 Y2K ✦' },
-    zhipu_busy: { tab: '智谱太忙', note: '智谱免费模型这会儿访问量太大 —— 等半分钟再冲一张；本机海报照常 Y2K ✦' },
-    zhipu_safe: { tab: '被拦截', note: '这句话被智谱的内容安全拦了，换个说法再冲；本机海报照常 Y2K ✦' },
-    zhipu_dl: { tab: '取图失败', note: '智谱画好了但图片没传回来 —— 再冲一张试试；本机海报照常 Y2K ✦' },
-    ms_auth: { tab: 'MS 未授权', note: 'ModelScope 令牌不对或还没绑定实名阿里云账号；本机海报照常 Y2K ✦' },
-    ms_quota: { tab: 'MS 没额度', note: 'ModelScope 今天的免费额度用完了；本机海报照常 Y2K ✦' },
-    ai_limit: { tab: '次数用完', note: '今天的 AI 次数用完了，明天再来；本机海报照常 Y2K ✦' },
-    unauthorized: { tab: '请重新登录', note: '登录过期了，重新登录后再冲印；本机海报照常 Y2K ✦' },
-    ai_not_configured: { tab: '没配置', note: 'AI 模型还没配置好；本机海报照常 Y2K ✦' },
-    ai_upstream: { tab: '通道繁忙', note: 'AI 画家暂时没空，本机海报照常 Y2K ✦' }
+    ark_billing: { tab: '豆包欠费', note: '豆包的火山方舟账号欠费了，AI 插画暂停 —— 去火山引擎费用中心充值就能恢复' },
+    ark_quota: { tab: '豆包没额度', note: '豆包的免费额度用完了 —— 到火山方舟控制台开通按量付费后恢复' },
+    ark_forbidden: { tab: '豆包未开通', note: '豆包的 Key 无效或模型没开通 —— 去火山方舟控制台检查' },
+    zhipu_auth: { tab: '智谱 Key 错', note: '智谱的 API Key 不对 —— 检查 Supabase 里的 ZHIPU_API_KEY' },
+    zhipu_quota: { tab: '智谱没额度', note: '智谱的免费额度或余额用完了' },
+    zhipu_timeout: { tab: '智谱超时', note: '智谱免费模型这次 60 秒没回话 —— 过一会儿再冲一张' },
+    zhipu_busy: { tab: '智谱太忙', note: '智谱免费模型这会儿访问量太大 —— 等半分钟再冲一张' },
+    zhipu_safe: { tab: '被拦截', note: '这句话被智谱的内容安全拦了，换个说法再冲' },
+    zhipu_dl: { tab: '取图失败', note: '智谱画好了但图片没传回来 —— 再冲一张试试' },
+    ms_auth: { tab: 'MS 未授权', note: 'ModelScope 令牌不对或还没绑定实名阿里云账号' },
+    ms_quota: { tab: 'MS 没额度', note: 'ModelScope 今天的免费额度用完了' },
+    ai_limit: { tab: '次数用完', note: '今天的 AI 次数用完了，明天再来' },
+    unauthorized: { tab: '请重新登录', note: '登录过期了，重新登录后再冲印' },
+    ai_not_configured: { tab: '没配置', note: 'AI 模型还没配置好' },
+    ai_upstream: { tab: '通道繁忙', note: 'AI 画家暂时没空，过一会儿再冲一张' }
   };
   var AI_SKIP_SHORT = {
     ark_billing: '豆包欠费', ark_quota: '豆包没额度', ark_forbidden: '豆包没开通',
@@ -66,18 +65,11 @@
     mode: 'text',
     resultMode: null,
     text: '',
-    variantCounter: Math.floor(Math.random() * 5),
     localCanvas: document.createElement('canvas'),
     aiCanvas: document.createElement('canvas'),
-    activeView: 'local',
-    aiReady: false,
-    aiTouched: false,
     genId: 0,
     aiAbort: null,
-    noteLocal: '',
-    noteAi: '',
     aiSkips: [],
-    failTab: '',
     photoImg: null,
     photoUrl: null,
     photoSeed: (Math.random() * 0xFFFFFFFF) >>> 0,
@@ -90,11 +82,13 @@
   var outCanvas = $('outCanvas');
   var outCtx = outCanvas.getContext('2d');
   var resultEl = $('result');
-  var engineTabs = $('engineTabs');
-  var tabLocal = engineTabs.querySelector('[data-engine="local"]');
-  var tabAi = $('tabAi');
-  var aiTabState = $('aiTabState');
+  var stageEl = $('aiStage');
+  var stageIc = $('stageIc');
+  var stageTitle = $('stageTitle');
+  var stageSub = $('stageSub');
   var noteEl = $('engineNote');
+  var btnDownload = $('btnDownload');
+  var saveHint = $('saveHint');
   var toastEl = $('toast');
   var toastTimer = null;
 
@@ -528,44 +522,30 @@
     resultEl.hidden = false;
     resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  function drawActive() {
+  function drawResult() {
     outCtx.save();
     outCtx.clearRect(0, 0, P.W, P.H);
-    outCtx.drawImage(state.activeView === 'ai' && state.aiReady ? state.aiCanvas : state.localCanvas, 0, 0);
+    outCtx.drawImage(state.resultMode === 'photo' ? state.localCanvas : state.aiCanvas, 0, 0);
     outCtx.restore();
-  }
-  function setEngineTabs(mode) {
-    engineTabs.hidden = mode !== 'text';
-  }
-  function setTabActive(view) {
-    tabLocal.classList.toggle('active', view === 'local');
-    tabAi.classList.toggle('active', view === 'ai');
-  }
-  function setAiTab(cls, label) {
-    tabAi.classList.remove('busy', 'ready', 'fail');
-    if (cls) tabAi.classList.add(cls);
-    aiTabState.textContent = label;
   }
   function setNote(text) {
     noteEl.textContent = text;
   }
-
-  engineTabs.addEventListener('click', function (e) {
-    var btn = e.target.closest('.seg-btn');
-    if (!btn || state.resultMode !== 'text') return;
-    state.aiTouched = true;
-    if (btn.getAttribute('data-engine') === 'local') {
-      state.activeView = 'local';
-      drawActive(); setTabActive('local'); setNote(state.noteLocal);
-    } else if (state.aiReady) {
-      state.activeView = 'ai';
-      drawActive(); setTabActive('ai'); setNote(state.noteAi);
-    } else if (btn.classList.contains('fail')) {
-      toast('AI 插画没成：' + (state.failTab || '通道繁忙') + '，先看本机海报 ✦');
-    } else {
-      toast('AI 还在画，马上就好…');
-    }
-  });
+  // AI 图还没到（绘制中 / 没画成）时用状态层盖住画布，同时不让存图
+  function showStage(cls, title, sub) {
+    stageEl.hidden = false;
+    stageEl.className = 'ai-stage ' + cls;
+    stageIc.textContent = cls === 'fail' ? '✕' : '✦';
+    stageTitle.textContent = title;
+    stageSub.textContent = sub || '';
+    btnDownload.disabled = true;
+    saveHint.hidden = true;
+  }
+  function hideStage() {
+    stageEl.hidden = true;
+    btnDownload.disabled = false;
+    saveHint.hidden = false;
+  }
 
   function runText(raw) {
     var text = String(raw || '').replace(/\s*\n\s*/g, ' ').trim();
@@ -576,50 +556,44 @@
     if (state.aiAbort) { try { state.aiAbort.abort(); } catch (e) { /* ignore */ } }
     state.aiAbort = null;
 
-    // —— 本机海报：秒出 ——
+    // 文字模式只出 AI 插画：先盖一层「绘制中」，画好揭盖，没画成显示原因
     var seed = (Math.random() * 0xFFFFFFFF) >>> 0;
-    var variant = state.variantCounter++ % P.VARIANT_NAMES.length;
-    var used = P.composePoster(state.localCanvas, text, seed, variant);
     state.resultMode = 'text';
-    state.aiReady = false;
-    state.aiTouched = false;
-    state.activeView = 'local';
-    state.noteLocal = '本机生成 · ' + P.VARIANT_NAMES[used] + ' · 低清颗粒 + 千禧排版 · 不联网也能出图';
-    state.noteAi = '';
     state.aiSkips = [];
-    state.failTab = '';
-    setEngineTabs('text');
-    setTabActive('local');
-    setAiTab('busy', '绘制中…');
-    setNote(state.noteLocal);
-    drawActive();
+    state.aiCanvas.getContext('2d').clearRect(0, 0, P.W, P.H);
+    drawResult();
+    showStage('busy', 'AI 画家正在接单…', '把你的话当关键词，画成一张 Y2K 图');
+    setNote('AI 画家正在画，画好会自动出现在这里…');
     showResult();
-    saveHistory(text);
     bumpGenCount();
 
-    // —— AI 插画：后台通道 ——
+    function aiFail(code) {
+      var info = AI_FAIL[code] || AI_FAIL.ai_upstream;
+      showStage('fail', '没画出来 · ' + info.tab, '点下面「再冲一张」试试，或换个说法');
+      setNote(info.note);
+    }
+
     var ac = new AbortController();
     state.aiAbort = ac;
     AI.generate(text, seed, {
       onStatus: function (s) {
         if (gen !== state.genId) return;
-        setAiTab('busy', AI_STATUS_LABEL[s] || '排队中…');
+        showStage('busy', AI_STATUS_LABEL[s] || 'AI 画家正在画…', '画好会自动出现在这里，一般 10–30 秒');
       },
       onProgress: function (sec) {
         if (gen !== state.genId || sec < 1) return;
-        setAiTab('busy', 'ModelScope ' + sec + 's');
+        showStage('busy', 'ModelScope 排队 ' + sec + 's', '免费池人多时会慢一点，画好自动出现');
       },
       onWait: function (w) {
         if (gen !== state.genId) return;
-        setAiTab('busy', '排队 ' + w + 's');
-        if (state.activeView !== 'ai') setNote('AI 通道在排队（约 ' + w + ' 秒）… 本机海报已经出炉，先看这个 ✦');
+        showStage('busy', '公共通道排队 ' + w + 's', '人有点多，排到了会自动画');
       },
       onSkip: function (id, code) {
         if (gen !== state.genId) return;
         var s = AI_SKIP_SHORT[code] || (id + ' 不可用');
         if (state.aiSkips.indexOf(s) < 0) state.aiSkips.push(s);
       },
-      onImage: function (blob, engine, via) {
+      onImage: function (blob, engine) {
         if (gen !== state.genId) return;
         var url = URL.createObjectURL(blob);
         var img = new Image();
@@ -629,29 +603,17 @@
           try {
             PH.composeAi(state.aiCanvas, img, text, seed, engine === 'pollinations' ? 0.07 : 0);
           } catch (e) { aiFail(); return; }
-          state.aiReady = true;
-          state.noteAi = 'AI 生成 · ' + (ENGINE_LABEL[engine] || ENGINE_LABEL.pollinations) +
-            (via === 'deepseek' ? ' · DeepSeek 润色画面' : '') + ' + 你的原话排版' +
-            (state.aiSkips.length ? '（' + state.aiSkips.join('、') + '，已跳过）' : '');
-          setAiTab('ready', ENGINE_TAB[engine] || '✦ 就绪');
-          if (!state.aiTouched) {
-            state.activeView = 'ai';
-            drawActive(); setTabActive('ai'); setNote(state.noteAi);
-          }
+          hideStage();
+          drawResult();
+          setNote('AI 生成 · ' + (ENGINE_LABEL[engine] || ENGINE_LABEL.pollinations) + ' + 你的原话排版' +
+            (state.aiSkips.length ? '（' + state.aiSkips.join('、') + '，已跳过）' : ''));
+          saveHistory(text);
         };
         img.onerror = function () { URL.revokeObjectURL(url); if (gen === state.genId) aiFail(); };
         img.src = url;
       },
       onFail: function (code) { if (gen === state.genId) aiFail(code); }
     }, ac.signal);
-
-    function aiFail(code) {
-      state.aiReady = false;
-      var info = AI_FAIL[code] || AI_FAIL.ai_upstream;
-      state.failTab = info.tab;
-      setAiTab('fail', info.tab);
-      if (state.activeView !== 'ai') setNote(info.note);
-    }
   }
 
   $('btnText').addEventListener('click', function () { runText(input.value); });
@@ -683,14 +645,15 @@
   function runPhoto(reroll) {
     if (!state.photoImg) { photoInput.click(); return; }
     if (reroll) state.photoSeed = (Math.random() * 0xFFFFFFFF) >>> 0;
+    // 还在路上的 AI 图作废，免得画完后把照片结果盖掉
+    ++state.genId;
+    if (state.aiAbort) { try { state.aiAbort.abort(); } catch (e) { /* ignore */ } }
+    state.aiAbort = null;
     PH.composePhoto(state.localCanvas, state.photoImg, state.preset, state.photoSeed);
     state.resultMode = 'photo';
-    state.aiReady = false;
-    state.activeView = 'local';
-    state.noteLocal = '本机 CCD 滤镜 · ' + PRESET_NAMES[state.preset] + ' · 照片不上传 · 无需联网';
-    setEngineTabs('photo');
-    setNote(state.noteLocal);
-    drawActive();
+    hideStage();
+    setNote('本机 CCD 滤镜 · ' + PRESET_NAMES[state.preset] + ' · 照片不上传 · 无需联网');
+    drawResult();
     showResult();
     bumpGenCount();
   }
@@ -755,7 +718,7 @@
     }, 'image/png');
   });
 
-  /* ================= 本机显影记录（只存文字模式的缩略图，不存照片） ================= */
+  /* ================= 显影记录（只存文字模式 AI 图的缩略图，不存照片） ================= */
 
   function loadHistory() {
     try {
@@ -770,7 +733,7 @@
   function makeThumb() {
     var c = document.createElement('canvas');
     c.width = 258; c.height = 344;
-    c.getContext('2d').drawImage(state.localCanvas, 0, 0, 258, 344);
+    c.getContext('2d').drawImage(state.aiCanvas, 0, 0, 258, 344);
     try { return c.toDataURL('image/jpeg', 0.72); } catch (e) { return ''; }
   }
   function saveHistory(text) {
