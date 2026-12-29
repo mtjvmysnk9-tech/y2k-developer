@@ -7,11 +7,22 @@
 //   POST /api/auth/login     账号登录
 //   POST /api/auth/logout    退出
 //   GET  /api/auth/me        当前登录者 + 生成次数
+//   POST /api/auth/profile   改昵称 / 头像（游客和账号都可以）
 //   POST /api/gen            生成次数 +1（只记次数，不存内容）
 //   POST /api/admin/login    管理员登录
 //   POST /api/admin/logout   管理员退出
 //   GET  /api/admin/overview 登录名单 + 每人生成次数（看不到任何输入文字/图片）
+//   GET  /api/ai/status      哪些在线模型已配置（doubao / deepseek）
+//   POST /api/ai/prompt      用 DeepSeek 把一句话润色成英文画面描述（需配置 DEEPSEEK_API_KEY）
+//   POST /api/ai/image       用豆包 Seedream 出图，返回 base64 图片（需配置 ARK_API_KEY）
 //   GET  /api/health         存活检查
+//
+// 可选密钥（Supabase → Edge Functions → Secrets，或本地环境变量）：
+//   ARK_API_KEY        火山引擎方舟 API Key（豆包 Seedream 出图）
+//   ARK_IMAGE_MODEL    默认 doubao-seedream-5-5-261028
+//   ARK_IMAGE_SIZE     默认 2K
+//   DEEPSEEK_API_KEY   DeepSeek API Key（润色提示词）
+//   DEEPSEEK_MODEL     默认 deepseek-flash
 //
 // 本地调试（不配 SUPABASE_DB_URL 时用内存数据，关掉即清空）：
 //   Y2K_PORT=8789 deno run --allow-net --allow-env supabase/y2k-function.ts
@@ -19,9 +30,23 @@
 import postgres from 'npm:postgres@3.4.5';
 
 const BODY_LIMIT_BYTES = 4096;
+const PROFILE_BODY_LIMIT_BYTES = 64 * 1024;
+const AVATAR_PRESET_RE = /^p(0[1-9]|1[0-6])$/;
+const AVATAR_DATA_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+const AVATAR_MAX_LEN = 60000;
 const SESSION_DAYS = 30;
 const ADMIN_SESSION_HOURS = 12;
 const PBKDF2_ITERATIONS = 120000;
+
+const ARK_API_KEY = Deno.env.get('ARK_API_KEY') ?? '';
+const ARK_API_BASE = (Deno.env.get('ARK_API_BASE') || 'https://ark.cn-beijing.volces.com/api/v3').replace(/\/+$/, '');
+const ARK_IMAGE_MODEL = Deno.env.get('ARK_IMAGE_MODEL') || 'doubao-seedream-5-5-261028';
+const ARK_IMAGE_SIZE = Deno.env.get('ARK_IMAGE_SIZE') || '2K';
+const DEEPSEEK_API_KEY = Deno.env.get('DEEPSEEK_API_KEY') ?? '';
+const DEEPSEEK_API_BASE = (Deno.env.get('DEEPSEEK_API_BASE') || 'https://api.deepseek.com').replace(/\/+$/, '');
+const DEEPSEEK_MODEL = Deno.env.get('DEEPSEEK_MODEL') || 'deepseek-flash';
+const AI_IMAGE_DAILY_LIMIT = Math.max(1, parseInt(Deno.env.get('AI_IMAGE_DAILY_LIMIT') || '30', 10) || 30);
+const AI_PROMPT_DAILY_LIMIT = Math.max(1, parseInt(Deno.env.get('AI_PROMPT_DAILY_LIMIT') || '120', 10) || 120);
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/;
 // 与 y2k-schema.sql 里种子管理员一致：admin / y2k-admin-2026（仅内存模式使用）
 const SEED_ADMIN_HASH = 'pbkdf2$120000$XFHho246GMtWDcZcgI8N6Q==$67215042aa3a2b6fa67fb8450edb172933ace9d9a36ef624248a4250ee0af795';
@@ -67,10 +92,10 @@ function bearer(request) {
   return match ? match[1].trim() : '';
 }
 
-async function readJson(request) {
+async function readJson(request, limitBytes = BODY_LIMIT_BYTES) {
   if (request.method === 'GET' || request.method === 'HEAD') return {};
   const declared = parseInt(request.headers.get('content-length') || '', 10);
-  if (Number.isFinite(declared) && declared > BODY_LIMIT_BYTES) throw new AppError('body_too_large', 413);
+  if (Number.isFinite(declared) && declared > limitBytes) throw new AppError('body_too_large', 413);
   const reader = request.body?.getReader();
   if (!reader) return {};
   const chunks = [];
@@ -79,7 +104,7 @@ async function readJson(request) {
     const { value, done } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > BODY_LIMIT_BYTES) throw new AppError('body_too_large', 413);
+    if (size > limitBytes) throw new AppError('body_too_large', 413);
     chunks.push(value);
   }
   if (!size) return {};
@@ -169,11 +194,29 @@ async function verifyPassword(password, stored) {
 
 function createPgStore(connectionString) {
   const sql = postgres(connectionString, { prepare: false, ssl: 'require', max: 2, idle_timeout: 20, connect_timeout: 15 });
+  let migrated = false;
   return {
     async ready() {
       try {
         const r = await sql`select to_regclass('app.y2k_users') is not null as ok`;
-        return r[0]?.ok === true;
+        if (r[0]?.ok !== true) return false;
+        if (!migrated) {
+          // 老库自动补列 / 补表（幂等），不用再手动跑 SQL
+          try {
+            await sql`alter table app.y2k_users add column if not exists avatar text`;
+            await sql`create table if not exists app.y2k_ai_usage (
+              user_id bigint not null references app.y2k_users(id) on delete cascade,
+              day date not null,
+              kind text not null,
+              count integer not null default 0,
+              primary key (user_id, day, kind)
+            )`;
+            migrated = true;
+          } catch (e) {
+            console.error('[y2k] migrate failed:', e);
+          }
+        }
+        return true;
       } catch {
         return false;
       }
@@ -183,14 +226,14 @@ function createPgStore(connectionString) {
       const id = ins[0].id;
       const name = '游客-' + String(id).padStart(4, '0');
       const upd = await sql`update app.y2k_users set name = ${name} where id = ${id}
-        returning id, kind, username, name, gens, created_at, last_seen_at, last_gen_at`;
+        returning id, kind, username, name, avatar, gens, created_at, last_seen_at, last_gen_at`;
       return upd[0];
     },
     async createAccount(username, passHash) {
       try {
         const r = await sql`insert into app.y2k_users (kind, username, pass_hash, name)
           values ('account', ${username}, ${passHash}, ${username})
-          returning id, kind, username, name, gens, created_at, last_seen_at, last_gen_at`;
+          returning id, kind, username, name, avatar, gens, created_at, last_seen_at, last_gen_at`;
         return r[0];
       } catch (e) {
         if (e && (e.code === '23505' || String(e.message || '').includes('duplicate key'))) return null;
@@ -198,13 +241,18 @@ function createPgStore(connectionString) {
       }
     },
     async findUserByUsername(username) {
-      const r = await sql`select id, kind, username, name, gens, created_at, last_seen_at, last_gen_at, pass_hash
+      const r = await sql`select id, kind, username, name, avatar, gens, created_at, last_seen_at, last_gen_at, pass_hash
         from app.y2k_users where username = ${username} limit 1`;
       return r[0] || null;
     },
     async touchUser(userId) {
       const r = await sql`update app.y2k_users set last_seen_at = now() where id = ${userId}
-        returning id, kind, username, name, gens, created_at, last_seen_at, last_gen_at`;
+        returning id, kind, username, name, avatar, gens, created_at, last_seen_at, last_gen_at`;
+      return r[0] || null;
+    },
+    async updateProfile(userId, name, avatar) {
+      const r = await sql`update app.y2k_users set name = ${name}, avatar = ${avatar} where id = ${userId}
+        returning id, kind, username, name, avatar, gens, created_at, last_seen_at, last_gen_at`;
       return r[0] || null;
     },
     async createSession(userId, tokenHash, expiresAt) {
@@ -214,7 +262,7 @@ function createPgStore(connectionString) {
       const r = await sql`update app.y2k_users u set last_seen_at = now()
         from app.y2k_sessions s
         where s.token_hash = ${tokenHash} and s.expires_at > now() and u.id = s.user_id
-        returning u.id, u.kind, u.username, u.name, u.gens, u.created_at, u.last_seen_at, u.last_gen_at`;
+        returning u.id, u.kind, u.username, u.name, u.avatar, u.gens, u.created_at, u.last_seen_at, u.last_gen_at`;
       return r[0] || null;
     },
     async deleteSession(tokenHash) {
@@ -227,6 +275,16 @@ function createPgStore(connectionString) {
       await sql`insert into app.y2k_daily (day, gens) values ((now() at time zone 'Asia/Shanghai')::date, 1)
         on conflict (day) do update set gens = app.y2k_daily.gens + 1`;
       return { gens: Number(r[0].gens) };
+    },
+    async bumpAiUsage(userId, kind, limit) {
+      const day = shanghaiDayStr(Date.now());
+      const r = await sql`insert into app.y2k_ai_usage (user_id, day, kind, count)
+        values (${userId}, ${day}::date, ${kind}, 1)
+        on conflict (user_id, day, kind) do update set count = app.y2k_ai_usage.count + 1
+        returning count`;
+      const used = Number(r[0]?.count || 0);
+      if (used > limit) throw new AppError('ai_limit', 429);
+      return used;
     },
     async findAdmin(username) {
       const r = await sql`select id, username, pass_hash from app.y2k_admins where username = ${username} limit 1`;
@@ -253,7 +311,7 @@ function createPgStore(connectionString) {
         (select count(*) from app.y2k_users
            where last_seen_at >= (date_trunc('day', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai'))::int as today_active,
         (select coalesce((select gens from app.y2k_daily where day = (now() at time zone 'Asia/Shanghai')::date), 0))::int as today_gens`;
-      const users = await sql`select name, kind, gens, created_at, last_seen_at, last_gen_at
+      const users = await sql`select name, kind, avatar, gens, created_at, last_seen_at, last_gen_at
         from app.y2k_users order by last_seen_at desc limit 500`;
       return { totals: agg[0], users };
     },
@@ -274,6 +332,7 @@ function createMemoryStore() {
   const admins = [{ id: 1, username: 'admin', pass_hash: SEED_ADMIN_HASH }];
   const adminSessions = new Map();
   const daily = new Map();
+  const aiUsage = new Map();
 
   function row(u) {
     return {
@@ -281,6 +340,7 @@ function createMemoryStore() {
       kind: u.kind,
       username: u.username,
       name: u.name,
+      avatar: u.avatar ?? null,
       gens: u.gens,
       created_at: new Date(u.createdAt),
       last_seen_at: new Date(u.lastSeenAt),
@@ -300,6 +360,7 @@ function createMemoryStore() {
         username: null,
         pass_hash: null,
         name: '游客-' + String(id).padStart(4, '0'),
+        avatar: null,
         gens: 0,
         createdAt: Date.now(),
         lastSeenAt: Date.now(),
@@ -317,6 +378,7 @@ function createMemoryStore() {
         username,
         pass_hash: passHash,
         name: username,
+        avatar: null,
         gens: 0,
         createdAt: Date.now(),
         lastSeenAt: Date.now(),
@@ -333,6 +395,13 @@ function createMemoryStore() {
       const u = users.find((x) => x.id === userId);
       if (!u) return null;
       u.lastSeenAt = Date.now();
+      return row(u);
+    },
+    async updateProfile(userId, name, avatar) {
+      const u = users.find((x) => x.id === userId);
+      if (!u) return null;
+      u.name = name;
+      u.avatar = avatar;
       return row(u);
     },
     async createSession(userId, tokenHash, expiresAt) {
@@ -358,6 +427,13 @@ function createMemoryStore() {
       const day = shanghaiDayStr(Date.now());
       daily.set(day, (daily.get(day) || 0) + 1);
       return { gens: u.gens };
+    },
+    async bumpAiUsage(userId, kind, limit) {
+      const key = userId + ':' + shanghaiDayStr(Date.now()) + ':' + kind;
+      const used = (aiUsage.get(key) || 0) + 1;
+      aiUsage.set(key, used);
+      if (used > limit) throw new AppError('ai_limit', 429);
+      return used;
     },
     async findAdmin(username) {
       return admins.find((a) => a.username === username) || null;
@@ -393,6 +469,7 @@ function createMemoryStore() {
           return {
             name: r.name,
             kind: r.kind,
+            avatar: r.avatar,
             gens: r.gens,
             created_at: r.created_at,
             last_seen_at: r.last_seen_at,
@@ -410,11 +487,118 @@ function publicUser(u) {
   return {
     name: u.name,
     kind: u.kind,
+    avatar: u.avatar ?? null,
     gens: Number(u.gens) || 0,
     created_at: u.created_at,
     last_seen_at: u.last_seen_at,
     last_gen_at: u.last_gen_at ?? null,
   };
+}
+
+/* ---------- 在线模型代理：DeepSeek 润色提示词 / 豆包 Seedream 出图 ---------- */
+
+const PROMPT_SYSTEM = 'You are an art director for Y2K (year 2000) aesthetic poster illustrations. Read the user\'s Chinese sentence and write ONE vivid English image prompt (max 35 words) for a dreamy Y2K illustration or scenery scene that captures its mood. Prefer objects and places (CDs, flip phones, chrome hearts, CRT screens, beaches, skies) over people; no faces, no text, no watermark. Output the English prompt only, without quotes.';
+
+function cleanPromptText(s) {
+  const out = String(s ?? '').trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').replace(/\s+/g, ' ');
+  if (out.length < 8 || out.length > 300) return '';
+  if (/[^\x20-\x7E]/.test(out)) return '';
+  return out;
+}
+
+async function deepseekPrompt(text) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 25000);
+  try {
+    let resp = null;
+    try {
+      resp = await fetch(DEEPSEEK_API_BASE + '/chat/completions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + DEEPSEEK_API_KEY },
+        body: JSON.stringify({
+          model: DEEPSEEK_MODEL,
+          messages: [
+            { role: 'system', content: PROMPT_SYSTEM },
+            { role: 'user', content: text },
+          ],
+          max_tokens: 160,
+          temperature: 1.0,
+          stream: false,
+        }),
+        signal: ac.signal,
+      });
+    } catch {
+      throw new AppError('ai_upstream', 502);
+    }
+    if (!resp.ok) {
+      const detail = await resp.text().catch(() => '');
+      console.error('[y2k] deepseek http', resp.status, detail.slice(0, 200));
+      throw new AppError('ai_upstream', 502);
+    }
+    const data = await resp.json().catch(() => null);
+    const msg = data?.choices?.[0]?.message;
+    const cleaned = cleanPromptText(typeof msg?.content === 'string' ? msg.content : '');
+    if (!cleaned) throw new AppError('ai_upstream', 502);
+    return cleaned;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function bytesToB64Chunked(bytes) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+
+async function arkImage(prompt) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 100000);
+  try {
+    let resp = null;
+    try {
+      resp = await fetch(ARK_API_BASE + '/images/generations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + ARK_API_KEY },
+        body: JSON.stringify({
+          model: ARK_IMAGE_MODEL,
+          prompt,
+          size: ARK_IMAGE_SIZE,
+          response_format: 'b64_json',
+          output_format: 'jpeg',
+          watermark: false,
+        }),
+        signal: ac.signal,
+      });
+    } catch {
+      throw new AppError('ai_upstream', 502);
+    }
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      console.error('[y2k] ark http', resp.status, JSON.stringify(data).slice(0, 300));
+      throw new AppError('ai_upstream', 502);
+    }
+    const item = data?.data?.[0];
+    let b64 = typeof item?.b64_json === 'string' ? item.b64_json : '';
+    let mime = 'image/jpeg';
+    if (!b64 && typeof item?.url === 'string') {
+      try {
+        const ir = await fetch(item.url, { signal: ac.signal });
+        if (ir.ok) {
+          b64 = bytesToB64Chunked(new Uint8Array(await ir.arrayBuffer()));
+          const ct = (ir.headers.get('content-type') || '').split(';')[0].trim();
+          if (ct.indexOf('image/') === 0) mime = ct;
+        }
+      } catch {
+        b64 = '';
+      }
+    }
+    if (!b64 || b64.length < 800) throw new AppError('ai_upstream', 502);
+    return { b64, mime };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function createApp(store) {
@@ -490,10 +674,58 @@ function createApp(store) {
       return json({ user: publicUser(user) });
     },
 
+    'POST /api/auth/profile': async (request, body) => {
+      const user = await requireUser(request);
+      let name = user.name;
+      if (body.name !== undefined) {
+        const n = String(body.name ?? '').replace(/\s+/g, ' ').trim();
+        if (!n || n.length > 20 || /[\u0000-\u001f\u007f]/.test(n)) throw new AppError('invalid_name', 400);
+        name = n;
+      }
+      let avatar = user.avatar ?? null;
+      if (body.avatar !== undefined) {
+        if (body.avatar === null || body.avatar === '') {
+          avatar = null;
+        } else {
+          const a = String(body.avatar);
+          const ok = AVATAR_PRESET_RE.test(a) || (a.length <= AVATAR_MAX_LEN && AVATAR_DATA_RE.test(a));
+          if (!ok) throw new AppError('invalid_avatar', 400);
+          avatar = a;
+        }
+      }
+      const updated = await store.updateProfile(user.id, name, avatar);
+      if (!updated) throw new AppError('unauthorized', 401);
+      return json({ user: publicUser(updated) });
+    },
+
     'POST /api/gen': async (request) => {
       const user = await requireUser(request);
       const result = await store.bumpGen(user.id);
       return json({ gens: result ? result.gens : publicUser(user).gens });
+    },
+
+    'GET /api/ai/status': async () => {
+      return json({ providers: { doubao: !!ARK_API_KEY, deepseek: !!DEEPSEEK_API_KEY } });
+    },
+
+    'POST /api/ai/prompt': async (request, body) => {
+      const user = await requireUser(request);
+      if (!DEEPSEEK_API_KEY) throw new AppError('ai_not_configured', 503);
+      const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
+      if (!text || text.length > 200) throw new AppError('invalid_input', 400);
+      await store.bumpAiUsage(user.id, 'prompt', AI_PROMPT_DAILY_LIMIT);
+      const prompt = await deepseekPrompt(text);
+      return json({ provider: 'deepseek', model: DEEPSEEK_MODEL, prompt });
+    },
+
+    'POST /api/ai/image': async (request, body) => {
+      const user = await requireUser(request);
+      if (!ARK_API_KEY) throw new AppError('ai_not_configured', 503);
+      const prompt = String(body.prompt ?? '').replace(/\s+/g, ' ').trim();
+      if (prompt.length < 3 || prompt.length > 1500) throw new AppError('invalid_input', 400);
+      await store.bumpAiUsage(user.id, 'image', AI_IMAGE_DAILY_LIMIT);
+      const out = await arkImage(prompt);
+      return json({ provider: 'doubao', model: ARK_IMAGE_MODEL, mime: out.mime, b64: out.b64 });
     },
 
     'POST /api/admin/login': async (request, body) => {
@@ -538,7 +770,9 @@ function createApp(store) {
       const handler = routes[method + ' ' + path];
       if (!handler) throw new AppError('not_found', 404);
       await ensureReady();
-      const body = method === 'POST' ? await readJson(request) : {};
+      const body = method === 'POST'
+        ? await readJson(request, path === '/api/auth/profile' ? PROFILE_BODY_LIMIT_BYTES : BODY_LIMIT_BYTES)
+        : {};
       return await handler(request, body);
     } catch (error) {
       if (error instanceof AppError) return errorJson(error.code, error.status);

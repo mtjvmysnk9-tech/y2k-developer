@@ -17,6 +17,27 @@
   var MAXLEN = 48;
   var HIST_KEY = 'y2k_history_v1';
   var PRESET_NAMES = { silver: '银蓝 CCD', pink: '粉紫梦核', peach: '蜜桃汽水' };
+  var AVATARS = [
+    { e: '💿', g: 'linear-gradient(135deg,#8f7bff,#5aa8ff)' },
+    { e: '🌙', g: 'linear-gradient(135deg,#6a7bff,#9b6bff)' },
+    { e: '⭐', g: 'linear-gradient(135deg,#ffb35c,#ff7ba8)' },
+    { e: '🌸', g: 'linear-gradient(135deg,#ff8bd8,#ffb3c7)' },
+    { e: '🫧', g: 'linear-gradient(135deg,#5ad1f5,#7a9bff)' },
+    { e: '🍒', g: 'linear-gradient(135deg,#ff6b81,#ff9f6b)' },
+    { e: '🎀', g: 'linear-gradient(135deg,#ff8bd8,#8a7dff)' },
+    { e: '🦋', g: 'linear-gradient(135deg,#7a8cff,#38c8f5)' },
+    { e: '🪩', g: 'linear-gradient(135deg,#b78bff,#ff8bd8)' },
+    { e: '🍧', g: 'linear-gradient(135deg,#ffa1c9,#8fd3ff)' },
+    { e: '🐱', g: 'linear-gradient(135deg,#ffc46b,#ff8bd8)' },
+    { e: '🛸', g: 'linear-gradient(135deg,#4f8bff,#38c8f5)' },
+    { e: '📞', g: 'linear-gradient(135deg,#8a7dff,#ff8bd8)' },
+    { e: '💖', g: 'linear-gradient(135deg,#ff7ba8,#ffb35c)' },
+    { e: '🧿', g: 'linear-gradient(135deg,#3fa9ff,#7a5cff)' },
+    { e: '🌈', g: 'linear-gradient(135deg,#ff8bd8,#ffe08a)' }
+  ];
+  var AI_STATUS_LABEL = { deepseek: 'DeepSeek 想画面…', doubao: '豆包绘制中…', flux: '绘制中…', pollinations: '排队中…' };
+  var ENGINE_LABEL = { doubao: '豆包 Seedream 在线生成', flux: 'FLUX.1-schnell 公共算力', pollinations: 'Pollinations 公共算力' };
+  var ENGINE_TAB = { doubao: '✦ 豆包就绪', flux: '✦ FLUX.1 就绪', pollinations: '✦ 就绪' };
 
   var state = {
     mode: 'text',
@@ -161,17 +182,47 @@
   function firstChar(name) {
     return String(name || '游').trim().charAt(0) || '游';
   }
+  function avatarPresetIndex(a) {
+    var m = typeof a === 'string' && a.match(/^p(\d\d)$/);
+    return m ? parseInt(m[1], 10) - 1 : -1;
+  }
+  function isAvatarData(a) {
+    return typeof a === 'string' && a.indexOf('data:image/') === 0;
+  }
+  /* avatar: null / 'p01'–'p16' / 'data:image/...' */
+  function applyAvatar(el, avatar, name) {
+    if (!el) return;
+    el.removeAttribute('style');
+    el.classList.remove('av-emoji', 'av-img');
+    el.textContent = '';
+    if (isAvatarData(avatar)) {
+      el.classList.add('av-img');
+      var img = document.createElement('img');
+      img.alt = '';
+      img.src = avatar;
+      el.appendChild(img);
+      return;
+    }
+    var idx = avatarPresetIndex(avatar);
+    if (idx >= 0 && AVATARS[idx]) {
+      el.classList.add('av-emoji');
+      el.style.background = AVATARS[idx].g;
+      el.textContent = AVATARS[idx].e;
+      return;
+    }
+    el.textContent = firstChar(name);
+  }
   function renderUser() {
     var u = currentUser();
     if (!u) return;
     $('userName').textContent = u.name;
-    $('userAvatar').textContent = firstChar(u.name);
+    applyAvatar($('userAvatar'), u.avatar, u.name);
   }
   function renderMe() {
     var u = currentUser();
     if (!u) return;
     $('meName').textContent = u.name;
-    $('meAvatar').textContent = firstChar(u.name);
+    applyAvatar($('meAvatar'), u.avatar, u.name);
     var isGuest = u.kind === 'guest';
     $('meKind').textContent = isGuest ? '游客' : '账号用户';
     $('meKind').classList.toggle('guest', isGuest);
@@ -198,6 +249,165 @@
       leaveToAuth();
       toast('登录已过期，请重新登录');
     }
+  }
+
+  /* ================= 编辑资料：昵称 + 头像（游客和账号都能改） ================= */
+
+  var pmAvatar = null;   // 正在编辑的头像：null=默认 / 'p01'–'p16' / 'data:image/...'
+  var pmSaving = false;
+
+  function pmErr(msg) { var el = $('pmErr'); el.textContent = msg; el.hidden = false; }
+  function hidePmErr() { $('pmErr').hidden = true; }
+
+  function renderAvatarTiles() {
+    var grid = $('pmAvatars');
+    grid.innerHTML = '';
+    var u = currentUser() || {};
+    var isData = isAvatarData(pmAvatar);
+    var activeIdx = avatarPresetIndex(pmAvatar);
+
+    var def = document.createElement('button');
+    def.type = 'button';
+    def.title = '默认头像';
+    def.className = 'av-tile' + (pmAvatar === null || pmAvatar === '' ? ' active' : '');
+    def.style.background = 'var(--grad-2)';
+    def.textContent = firstChar($('pmName').value || u.name);
+    def.addEventListener('click', function () { pmAvatar = null; hidePmErr(); renderAvatarTiles(); });
+    grid.appendChild(def);
+
+    AVATARS.forEach(function (a, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.title = '头像 ' + (i + 1);
+      b.className = 'av-tile' + (activeIdx === i ? ' active' : '');
+      b.style.background = a.g;
+      b.textContent = a.e;
+      b.addEventListener('click', function () {
+        pmAvatar = 'p' + String(i + 1).padStart(2, '0');
+        hidePmErr();
+        renderAvatarTiles();
+      });
+      grid.appendChild(b);
+    });
+
+    var up = document.createElement('button');
+    up.type = 'button';
+    up.title = '上传自己的照片当头像';
+    up.className = 'av-tile upload' + (isData ? ' active' : '');
+    if (isData) {
+      var im = document.createElement('img');
+      im.alt = '';
+      im.src = pmAvatar;
+      up.appendChild(im);
+    } else {
+      var plus = document.createElement('span');
+      plus.textContent = '＋';
+      var cap = document.createElement('span');
+      cap.className = 'av-cap';
+      cap.textContent = '上传';
+      up.appendChild(plus);
+      up.appendChild(cap);
+    }
+    up.addEventListener('click', function () { $('pmFile').click(); });
+    grid.appendChild(up);
+  }
+
+  function pmPickFile(f) {
+    if (!f) return;
+    if (f.type && f.type.indexOf('image/') !== 0) { pmErr('这好像不是图片文件'); return; }
+    var url = URL.createObjectURL(f);
+    var img = new Image();
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      try {
+        var S = 192;
+        var c = document.createElement('canvas');
+        c.width = S; c.height = S;
+        var ctx = c.getContext('2d');
+        var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+        var side = Math.min(iw, ih);
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, (iw - side) / 2, (ih - side) / 2, side, side, 0, 0, S, S);
+        var q = 0.82, data = c.toDataURL('image/jpeg', q);
+        while (data.length > 56000 && q > 0.4) {
+          q -= 0.12;
+          data = c.toDataURL('image/jpeg', q);
+        }
+        if (data.length > 60000) { pmErr('这张图压不小，换一张试试'); return; }
+        pmAvatar = data;
+        hidePmErr();
+        renderAvatarTiles();
+      } catch (e) {
+        pmErr('这张图片处理不了，换一张试试');
+      }
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); pmErr('这张图片打不开，换一张试试'); };
+    img.src = url;
+  }
+
+  function openProfile() {
+    var u = currentUser();
+    if (!u) { leaveToAuth(); return; }
+    pmAvatar = typeof u.avatar === 'string' && u.avatar ? u.avatar : null;
+    $('pmName').value = u.name || '';
+    hidePmErr();
+    renderAvatarTiles();
+    $('profileModal').hidden = false;
+  }
+  function closeProfile() { $('profileModal').hidden = true; }
+
+  $('btnEditProfile').addEventListener('click', openProfile);
+  $('pmClose').addEventListener('click', closeProfile);
+  $('pmCancel').addEventListener('click', closeProfile);
+  $('profileModal').addEventListener('click', function (e) {
+    if (e.target === $('profileModal')) closeProfile();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !$('profileModal').hidden) closeProfile();
+  });
+  $('pmName').addEventListener('input', function () {
+    if (pmAvatar === null || pmAvatar === '') renderAvatarTiles();
+  });
+  $('pmFile').addEventListener('change', function () {
+    var f = $('pmFile').files && $('pmFile').files[0];
+    $('pmFile').value = '';
+    pmPickFile(f);
+  });
+  $('pmSave').addEventListener('click', saveProfile);
+
+  async function saveProfile() {
+    if (pmSaving) return;
+    var name = $('pmName').value.replace(/\s+/g, ' ').trim();
+    if (!name) { pmErr('昵称不能是空的'); return; }
+    if (name.length > 20) { pmErr('昵称最多 20 个字'); return; }
+    pmSaving = true;
+    var btn = $('pmSave');
+    var old = btn.textContent;
+    btn.disabled = true; btn.textContent = '保存中…';
+    hidePmErr();
+    var res = await Api.request('POST', '/api/auth/profile', {
+      body: { name: name, avatar: pmAvatar },
+      timeout: 20000
+    });
+    pmSaving = false; btn.disabled = false; btn.textContent = old;
+    if (!res.ok || !res.data || !res.data.user) {
+      if (res.status === 401) {
+        Api.clearAuth(); closeProfile(); leaveToAuth();
+        toast('登录已过期，请重新登录');
+        return;
+      }
+      pmErr(Api.errorText(res, '保存失败，稍后再试'));
+      return;
+    }
+    var auth = Api.loadAuth();
+    if (auth) {
+      auth.user = res.data.user;
+      Api.saveAuth(auth);
+    }
+    renderUser();
+    renderMe();
+    closeProfile();
+    toast('资料已更新');
   }
 
   var activeTab = 'make';
@@ -326,7 +536,7 @@
       state.activeView = 'ai';
       drawActive(); setTabActive('ai'); setNote(state.noteAi);
     } else if (btn.classList.contains('fail')) {
-      toast('AI 通道今天排满了，先看本机海报 ✦');
+      toast('AI 画家暂时没空，先看本机海报 ✦');
     } else {
       toast('AI 还在画，马上就好…');
     }
@@ -366,14 +576,14 @@
     AI.generate(text, seed, {
       onStatus: function (s) {
         if (gen !== state.genId) return;
-        setAiTab('busy', s === 'flux' ? '绘制中…' : '排队中…');
+        setAiTab('busy', AI_STATUS_LABEL[s] || '排队中…');
       },
       onWait: function (w) {
         if (gen !== state.genId) return;
         setAiTab('busy', '排队 ' + w + 's');
         if (state.activeView !== 'ai') setNote('AI 通道在排队（约 ' + w + ' 秒）… 本机海报已经出炉，先看这个 ✦');
       },
-      onImage: function (blob, engine) {
+      onImage: function (blob, engine, via) {
         if (gen !== state.genId) return;
         var url = URL.createObjectURL(blob);
         var img = new Image();
@@ -384,8 +594,9 @@
             PH.composeAi(state.aiCanvas, img, text, seed, engine === 'pollinations' ? 0.07 : 0);
           } catch (e) { aiFail(); return; }
           state.aiReady = true;
-          state.noteAi = 'AI 生成 · ' + (engine === 'flux' ? 'FLUX.1-schnell 公共算力' : 'Pollinations 公共算力') + ' + 你的原话排版';
-          setAiTab('ready', engine === 'flux' ? '✦ FLUX.1 就绪' : '✦ 就绪');
+          state.noteAi = 'AI 生成 · ' + (ENGINE_LABEL[engine] || ENGINE_LABEL.pollinations) +
+            (via === 'deepseek' ? ' · DeepSeek 润色画面' : '') + ' + 你的原话排版';
+          setAiTab('ready', ENGINE_TAB[engine] || '✦ 就绪');
           if (!state.aiTouched) {
             state.activeView = 'ai';
             drawActive(); setTabActive('ai'); setNote(state.noteAi);
@@ -400,7 +611,7 @@
     function aiFail() {
       state.aiReady = false;
       setAiTab('fail', '通道繁忙');
-      if (state.activeView !== 'ai') setNote('AI 通道今天排满了，本机海报照常 Y2K ✦');
+      if (state.activeView !== 'ai') setNote('AI 画家暂时没空，本机海报照常 Y2K ✦');
     }
   }
 
@@ -619,6 +830,11 @@
     data.users.forEach(function (u) {
       var row = document.createElement('div');
       row.className = 'user-row';
+
+      var av = document.createElement('span');
+      av.className = 'u-av';
+      applyAvatar(av, u.avatar, u.name);
+      row.appendChild(av);
 
       var main = document.createElement('div');
       main.className = 'u-main';

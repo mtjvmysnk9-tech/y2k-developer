@@ -31,6 +31,25 @@
 
 > 报错 `Entrypoint path does not exist … /source/index.ts` = 第 3 条没做到：代码文件不叫 `index.ts`。把文件重命名再 Deploy，代码内容不用动。
 > 打开健康检查是 401 或 `{"code":"UNAUTHORIZED_...`= Verify JWT 没关，回第 5 条。
+> 本次新版函数（带编辑资料 + 豆包/DeepSeek 代理）Deploy 后会自动给数据库补上「头像」列和 AI 用量表，不需要再跑 SQL。
+
+## 第 2.5 步：给 AI 模型配密钥（可选，约 2 分钟）
+
+不配也能用（走免费公共通道，慢、质量一般）。配了之后自动优先用：**豆包 Seedream 出图**、**DeepSeek 把一句话写成英文画面**（DeepSeek 只能写文字，不能画图）。
+
+**豆包 Seedream（出图）**
+1. 浏览器打开 https://ark.volcengine.com/region:cn-beijing/apikey ，用火山引擎账号登录。
+2. 页面上点 **创建 API Key**，复制生成的那串 key。
+   如果控制台提示还没开通模型：到左侧「开通管理」里开通 **Doubao-Seedream** 图像模型（按量计费，约 0.13 元/张）。
+3. 回到 Supabase 项目 → 左侧 **Edge Functions** → 点函数 **y2k** → **Secrets**（Manage secrets）→ 新增一行：Key 填 `ARK_API_KEY`，Value 粘贴这串 key → **Save**。
+
+**DeepSeek（写画面描述）**
+1. 浏览器打开 https://platform.deepseek.com/api_keys ，登录后点 **创建 API Key**，复制。
+2. 同样的地方（Edge Functions → y2k → Secrets）新增：Key 填 `DEEPSEEK_API_KEY`，Value 粘贴 → **Save**。
+
+✅ 成功标志：浏览器打开 `https://fqbkcxyojogknhbashng.supabase.co/functions/v1/y2k/api/ai/status`，看到 `{"providers":{"doubao":true,"deepseek":true}}`（哪项 true 就是哪项配好了）。
+
+> 可选 Secret：`ARK_IMAGE_MODEL`（默认 `doubao-seedream-5-5-261028`，控制台里模型 ID 不一样时填控制台里的 ID）、`AI_IMAGE_DAILY_LIMIT`（每人每天 AI 出图上限，默认 30）、`AI_PROMPT_DAILY_LIMIT`（每人每天 DeepSeek 润色上限，默认 120）。改完 Secret 不用重新部署。
 
 ## 第 3 步：建 GitHub 仓库（约 1 分钟，Agent 推代码）
 

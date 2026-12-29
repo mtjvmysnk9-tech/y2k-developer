@@ -1,6 +1,7 @@
 /* 千禧显影机 · AI 插画通道
-   中文句子 →(Pollinations 文本，拿到就翻译，拿不到用关键词兜底)→ 英文 Y2K 画面描述
-   → FLUX.1-schnell 公共空间（首选）→ Pollinations 图片（兜底，会读 402 的 Retry after 自动排队） */
+   中文句子 → 画面描述（DeepSeek 润色 → Pollinations 文本兜底 → 关键词兜底）
+   → 在线出图：豆包 Seedream（服务器配了 ARK_API_KEY 时首选）
+     → FLUX.1-schnell 公共空间 → Pollinations 图片（会读 402/503 的 Retry after 自动排队） */
 (function (global) {
   'use strict';
 
@@ -44,6 +45,48 @@
     });
   }
 
+  /* ---------- 服务器上配了哪些在线模型（豆包 / DeepSeek） ---------- */
+
+  var statusPromise = null;
+  function status() {
+    if (!statusPromise) {
+      statusPromise = (async function () {
+        try {
+          var Api = global.Y2KApi;
+          if (!Api || !Api.base) return { doubao: false, deepseek: false };
+          var res = await Api.request('GET', '/api/ai/status', { token: '', timeout: 8000 });
+          if (res.ok && res.data && res.data.providers) return res.data.providers;
+        } catch (e) { /* ignore */ }
+        return { doubao: false, deepseek: false };
+      })();
+    }
+    return statusPromise;
+  }
+
+  async function deepseekPrompt(text, timeoutMs) {
+    try {
+      var Api = global.Y2KApi;
+      var res = await Api.request('POST', '/api/ai/prompt', { body: { text: text }, timeout: timeoutMs || 30000 });
+      if (res.ok && res.data && typeof res.data.prompt === 'string' && res.data.prompt.length >= 8) return res.data.prompt;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  async function doubaoImage(prompt, timeoutMs) {
+    try {
+      var Api = global.Y2KApi;
+      var res = await Api.request('POST', '/api/ai/image', { body: { prompt: prompt }, timeout: timeoutMs || 125000 });
+      if (!res.ok || !res.data || typeof res.data.b64 !== 'string' || res.data.b64.length < 800) return null;
+      var bin = atob(res.data.b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var blob = new Blob([bytes], { type: res.data.mime || 'image/jpeg' });
+      return blob.size > 4000 ? blob : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   async function translate(text, timeoutMs) {
     var ac = new AbortController();
     var timer = setTimeout(function () { ac.abort(); }, timeoutMs || 12000);
@@ -65,7 +108,7 @@
 
   async function flux(prompt, seed, timeoutMs, outerSignal) {
     var ac = new AbortController();
-    var timer = setTimeout(function () { ac.abort(); }, timeoutMs || 95000);
+    var timer = setTimeout(function () { ac.abort(); }, timeoutMs || 60000);
     var onAbort = function () { ac.abort(); };
     if (outerSignal) outerSignal.addEventListener('abort', onAbort, { once: true });
     try {
@@ -103,11 +146,11 @@
     var onAbort = function () { ac.abort(); };
     if (outerSignal) outerSignal.addEventListener('abort', onAbort, { once: true });
     try {
-      var url = IMG + encodeURIComponent(prompt) + '?width=768&height=1024&seed=' + ((seed >>> 0) % 2147483647) + '&nologo=true';
+      var url = IMG + encodeURIComponent(prompt) + '?width=768&height=1024&seed=' + ((seed >>> 0) % 2147483647) + '&nologo=true&model=sana';
       var waited = false, softRetries = 0;
       for (;;) {
         var r = await fetch(url, { signal: ac.signal });
-        if (r.status === 402 || r.status === 429) {
+        if (r.status === 402 || r.status === 429 || r.status === 503) {
           var body = '';
           try { body = await r.text(); } catch (e) { body = ''; }
           var hdr = parseInt(r.headers.get('retry-after') || '', 10);
@@ -141,26 +184,49 @@
 
   async function generate(text, seed, hooks, outerSignal) {
     hooks = hooks || {};
-    // 1. 画面描述：文本模型能答上就用它，否则关键词兜底（风格永远由 STYLE 锁死）
-    var scene = await translate(text, 12000);
+    var st = await status();
     if (outerSignal && outerSignal.aborted) return null;
-    var via = scene ? 'llm' : 'heuristic';
+
+    // 1. 画面描述：DeepSeek 润色（配了 key 时）→ 文本模型兜底 → 关键词兜底（风格永远由 STYLE 锁死）
+    var scene = null, via = 'heuristic';
+    if (st.deepseek) {
+      if (hooks.onStatus) hooks.onStatus('deepseek');
+      scene = await deepseekPrompt(text, 28000);
+      if (scene) via = 'deepseek';
+      if (outerSignal && outerSignal.aborted) return null;
+    }
+    if (!scene) {
+      scene = await translate(text, 12000);
+      if (outerSignal && outerSignal.aborted) return null;
+      if (scene) via = 'llm';
+    }
     if (!scene) scene = heuristicScene(text);
     if (hooks.onScene) hooks.onScene(scene, via);
     var prompt = scene + ', ' + STYLE + ', ' + NEG;
-    // 2. FLUX.1-schnell 公共空间
+
+    // 2. 豆包 Seedream（服务器配了 ARK_API_KEY 时首选）
+    if (st.doubao) {
+      if (hooks.onStatus) hooks.onStatus('doubao');
+      var doubaoBlob = await doubaoImage(prompt, 125000);
+      if (doubaoBlob) {
+        if (hooks.onImage) hooks.onImage(doubaoBlob, 'doubao', via);
+        return { blob: doubaoBlob, engine: 'doubao', scene: scene, via: via };
+      }
+      if (outerSignal && outerSignal.aborted) return null;
+    }
+    // 3. FLUX.1-schnell 公共空间
     if (hooks.onStatus) hooks.onStatus('flux');
-    var blob = await flux(prompt, seed, 95000, outerSignal);
+    var blob = await flux(prompt, seed, 60000, outerSignal);
     if (blob) {
-      if (hooks.onImage) hooks.onImage(blob, 'flux');
+      if (hooks.onImage) hooks.onImage(blob, 'flux', via);
       return { blob: blob, engine: 'flux', scene: scene, via: via };
     }
     if (outerSignal && outerSignal.aborted) return null;
-    // 3. Pollinations 图片兜底（402 时按提示排队重试一次）
+    // 4. Pollinations 图片兜底（402/503 时按提示排队重试一次）
     if (hooks.onStatus) hooks.onStatus('pollinations');
     blob = await polliImage(prompt, seed, 115000, outerSignal, hooks.onWait);
     if (blob) {
-      if (hooks.onImage) hooks.onImage(blob, 'pollinations');
+      if (hooks.onImage) hooks.onImage(blob, 'pollinations', via);
       return { blob: blob, engine: 'pollinations', scene: scene, via: via };
     }
     if (hooks.onFail) hooks.onFail();
@@ -168,6 +234,7 @@
   }
 
   function warmup() {
+    status();
     try { fetch(FLUX + '/gradio_api/info', { method: 'GET' }).catch(function () {}); } catch (e) { /* ignore */ }
   }
 

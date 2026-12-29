@@ -55,9 +55,14 @@
     invalid_username: '用户名要 2–20 位，只能用中英文、数字、下划线',
     weak_password: '密码至少 6 位',
     invalid_input: '格式不太对，再检查一下',
+    invalid_name: '昵称要 1–20 个字',
+    invalid_avatar: '这个头像不行，换一张或选一个预设头像',
     body_too_large: '内容太长了',
     unauthorized: '登录已失效，请重新登录',
     db_not_ready: '服务器还没准备好（数据库未初始化）',
+    ai_not_configured: '这个模型还没配置好',
+    ai_limit: '今天的 AI 次数用完了，明天再来',
+    ai_upstream: 'AI 模型暂时没响应',
     not_found: '接口不存在',
     server_error: '服务器打了个盹，稍后再试'
   };

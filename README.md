@@ -1,11 +1,17 @@
 # 千禧显影机（Y2K Expression Developer）交付包
 
-把想说的话冲印成一张 Y2K（千禧年）风格的图，或把一张照片一键变成千禧 CCD。带登录：游客一键进入 / 用户名 + 密码注册登录；**管理员用管理员账号在同一个登录框登录，就直接进入管理后台**（登录名单 + 每人生成次数），看不到用户输入的文字和生成的图片。只有一个页面：前端是静态站点（GitHub Pages），后端是 Supabase 免费版 Edge Function（单文件接口，函数名 `y2k`），数据存 PostgreSQL。
+把想说的话冲印成一张 Y2K（千禧年）风格的图，或把一张照片一键变成千禧 CCD。带登录：游客一键进入 / 用户名 + 密码注册登录，游客和账号都能在「我的 → 编辑资料」里改自己的昵称和头像（16 个预设头像或上传照片）；**管理员用管理员账号在同一个登录框登录，就直接进入管理后台**（登录名单 + 每人生成次数），看不到用户输入的文字和生成的图片。只有一个页面：前端是静态站点（GitHub Pages），后端是 Supabase 免费版 Edge Function（单文件接口，函数名 `y2k`），数据存 PostgreSQL。
 
 ## 线上地址
 
 - **网站（唯一入口）**：`https://mtjvmysnk9-tech.github.io/y2k-developer/`
 - **接口**：`https://fqbkcxyojogknhbashng.supabase.co/functions/v1/y2k`（健康检查：`.../y2k/api/health`）
+
+## AI 出图通道（都由后端代理，密钥只放 Supabase Secrets）
+
+1. **画面描述**：`DEEPSEEK_API_KEY`（DeepSeek 负责把一句话写成英文画面，DeepSeek 本身不能画图）→ Pollinations 文本 → 关键词兜底
+2. **出图**：`ARK_API_KEY`（豆包 Seedream，火山方舟，约 0.13 元/张）→ FLUX.1-schnell 公共空间 → Pollinations 公共算力（限流 45 秒一张）
+3. 两个密钥都不配也能用（只走免费公共通道，质量一般）。配了密钥后自动优先用；每人的 AI 每日上限默认 30 张图 / 120 次提示词（`AI_IMAGE_DAILY_LIMIT`、`AI_PROMPT_DAILY_LIMIT` 可改）
 
 ## 管理员
 
@@ -21,17 +27,17 @@
 | `css/style.css` | 蓝白 App 风格样式（卡片、底部标签栏） |
 | `js/poster.js` | 本机海报引擎：5 种变体、铬字排版、颗粒 / 扫描线 / 日期戳 |
 | `js/ccd.js` | 照片 CCD 滤镜 + AI 图合成（底部裁水印、字幕叠放） |
-| `js/ai.js` | AI 插画通道：翻译 → FLUX.1-schnell → Pollinations 兜底（402 自动排队） |
+| `js/ai.js` | AI 插画通道：DeepSeek 润色画面 → 豆包 Seedream → FLUX.1-schnell → Pollinations 兜底 |
 | `js/api.js` / `js/config.js` | 接口封装 / 接口地址 |
-| `js/app.js` | 页面交互：登录注册、显影、记录、我的、管理后台 |
+| `js/app.js` | 页面交互：登录注册、编辑资料（昵称 + 头像）、显影、记录、我的、管理后台 |
 | `supabase/y2k-schema.sql` | 建表脚本（含管理员种子） |
 | `supabase/y2k-function.ts` | Edge Function 单文件源码（部署时文件名 `index.ts`） |
 | `DEPLOY.md` | 部署手册（Supabase 两步 + GitHub 建仓库） |
 
 ## 隐私边界
 
-- 前端只上报「生成了一次」计数：`POST /api/gen` 不带任何文字或图片；输入的文字、上传的照片、生成的图片都只留在浏览器里。
-- 后台接口只返回：昵称、游客/账号、生成次数、注册时间、最近活跃、最近生成；不存也不返回任何内容。
+- 前端只上报「生成了一次」计数：`POST /api/gen` 不带任何文字或图片；上传的照片只在本机处理。
+- 点「冲印」时，那一句话会经后端发给 AI 模型（DeepSeek / 豆包）用来画图，后端不保存文字、不保存生成的图片；后台接口只返回：昵称、头像、游客/账号、生成次数、注册时间、最近活跃、最近生成。
 - 显影记录（缩略图）只存本机 localStorage，最多 10 张，清空本机数据即删除。
 
 ## 本地运行（可选）
