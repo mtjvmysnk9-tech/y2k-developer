@@ -27,6 +27,7 @@
 //   ZHIPU_API_KEY      智谱 BigModel API Key（cogview-3-flash 免费出图）
 //   ZHIPU_IMAGE_MODEL  默认 cogview-3-flash
 //   ZHIPU_IMAGE_SIZE   默认 864x1152
+//   ZHIPU_DL_PROXY_BASE 取不到智谱原图时的图片中转（默认 https://wsrv.nl/?url=）
 //   MODELSCOPE_API_KEY ModelScope 访问令牌 ms-…（免费出图，需绑定实名阿里云账号）
 //   MODELSCOPE_IMAGE_MODEL 默认 Tongyi-MAI/Z-Image-Turbo
 //   DEEPSEEK_API_KEY   DeepSeek API Key（润色提示词）
@@ -57,6 +58,7 @@ const ZHIPU_API_KEY = Deno.env.get('ZHIPU_API_KEY') ?? '';
 const ZHIPU_API_BASE = (Deno.env.get('ZHIPU_API_BASE') || 'https://open.bigmodel.cn/api/paas/v4').replace(/\/+$/, '');
 const ZHIPU_IMAGE_MODEL = Deno.env.get('ZHIPU_IMAGE_MODEL') || 'cogview-3-flash';
 const ZHIPU_IMAGE_SIZE = Deno.env.get('ZHIPU_IMAGE_SIZE') || '864x1152';
+const ZHIPU_DL_PROXY_BASE = Deno.env.get('ZHIPU_DL_PROXY_BASE') || 'https://wsrv.nl/?url=';
 const MODELSCOPE_API_KEY = Deno.env.get('MODELSCOPE_API_KEY') ?? '';
 const MODELSCOPE_API_BASE = (Deno.env.get('MODELSCOPE_API_BASE') || 'https://api-inference.modelscope.cn').replace(/\/+$/, '');
 const MODELSCOPE_IMAGE_MODEL = Deno.env.get('MODELSCOPE_IMAGE_MODEL') || 'Tongyi-MAI/Z-Image-Turbo';
@@ -656,18 +658,51 @@ async function arkImage(prompt) {
   }
 }
 
+// 智谱把生成的图放在国内图床（aigc-files.bigmodel.cn），Supabase 的服务器跨网去下经常卡死：
+// 依次试 直连 18 秒 → http 10 秒 → 图片中转 18 秒；都不行就把原图地址带回页面，让浏览器自己下
+async function zhipuFetchOnce(url, timeoutMs) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    return await fetchImageAsB64(url, ac.signal);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function zhipuDownload(url) {
+  const plan = [
+    ['direct', url, 18000],
+    ['http', url.replace(/^https:/i, 'http:'), 10000],
+    ['proxy', ZHIPU_DL_PROXY_BASE + encodeURIComponent(url), 18000],
+  ];
+  for (const [name, u, ms] of plan) {
+    if (name !== 'direct' && u === url) continue;
+    const t = Date.now();
+    const out = await zhipuFetchOnce(u, ms);
+    if (out) {
+      console.error('[y2k] zhipu dl ok', name, Date.now() - t, 'ms', out.b64.length);
+      return out;
+    }
+    console.error('[y2k] zhipu dl fail', name, Date.now() - t, 'ms');
+  }
+  return null;
+}
+
 // 生成和下载分开计时：哪一段卡住要能分辨（生成超时 / 取图失败），不然只能笼统报 502
 async function zhipuImage(prompt) {
   const t0 = Date.now();
   const gac = new AbortController();
-  const gtimer = setTimeout(() => gac.abort(), 75000);
+  const gtimer = setTimeout(() => gac.abort(), 60000);
   try {
     let resp = null;
     try {
       resp = await fetch(ZHIPU_API_BASE + '/images/generations', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + ZHIPU_API_KEY },
-        body: JSON.stringify({ model: ZHIPU_IMAGE_MODEL, prompt, size: ZHIPU_IMAGE_SIZE }),
+        body: JSON.stringify({ model: ZHIPU_IMAGE_MODEL, prompt, size: ZHIPU_IMAGE_SIZE, watermark_enabled: false }),
         signal: gac.signal,
       });
     } catch {
@@ -691,18 +726,14 @@ async function zhipuImage(prompt) {
     }
     const url = data?.data?.[0]?.url;
     if (typeof url !== 'string' || !url) throw new AppError('ai_upstream', 502);
-    const dac = new AbortController();
-    const dtimer = setTimeout(() => dac.abort(), 30000);
-    try {
-      const out = await fetchImageAsB64(url, dac.signal);
+    const out = await zhipuDownload(url);
+    if (out) {
       console.error('[y2k] zhipu dl', Date.now() - t0, 'ms', out.b64.length);
       return out;
-    } catch {
-      console.error('[y2k] zhipu dl fail', dac.signal.aborted ? 'timeout' : 'http', Date.now() - t0, 'ms', url.slice(0, 90));
-      throw new AppError('zhipu_dl', 502);
-    } finally {
-      clearTimeout(dtimer);
     }
+    const err = new AppError('zhipu_dl', 502);
+    err.url = url;
+    throw err;
   } finally {
     clearTimeout(gtimer);
   }
@@ -1007,7 +1038,10 @@ function createApp(store) {
         : {};
       return await handler(request, body);
     } catch (error) {
-      if (error instanceof AppError) return errorJson(error.code, error.status);
+      if (error instanceof AppError) {
+        if (error.url) return json({ error: error.code, url: error.url }, error.status);
+        return errorJson(error.code, error.status);
+      }
       console.error('[y2k] unexpected error:', error);
       return errorJson('server_error', 500);
     }

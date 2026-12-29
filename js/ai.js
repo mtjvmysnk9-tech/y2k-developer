@@ -14,7 +14,7 @@
   var SERVER_IMAGE = [
     { id: 'doubao', path: '/api/ai/image', timeout: 125000 },
     { id: 'modelscope', path: '/api/ai/image/modelscope', timeout: 480000 },
-    { id: 'zhipu', path: '/api/ai/image/zhipu', timeout: 115000 }
+    { id: 'zhipu', path: '/api/ai/image/zhipu', timeout: 125000 }
   ];
   // 某家因为欠费 / 没额度 / Key 不对没画成：换下一家，并记进图下小字（豆包欠费，已跳过）
   var UNAVAILABLE_CODES = {
@@ -102,6 +102,20 @@
       if (res.ok && res.data && typeof res.data.b64 === 'string' && res.data.b64.length >= 800) {
         var blob = b64ToBlob(res.data.b64, res.data.mime);
         if (blob.size > 4000) return { blob: blob };
+      }
+      // 智谱画好了但服务器没把图取回来：图床给了原图地址，改由浏览器直接下（国内网络直连更快）
+      if (res.data && res.data.error === 'zhipu_dl' && typeof res.data.url === 'string' && /^https?:\/\//.test(res.data.url)) {
+        var ac = new AbortController();
+        var timer = setTimeout(function () { ac.abort(); }, 25000);
+        try {
+          var ir = await fetch(res.data.url, { signal: ac.signal });
+          if (ir.ok) {
+            var bb = await ir.blob();
+            if (bb.size > 4000) return { blob: bb };
+          }
+        } catch (e2) { /* 图床不许跨域或下不动：仍按取图失败处理 */ } finally {
+          clearTimeout(timer);
+        }
       }
       return { code: (res.data && res.data.error) || (res.network ? 'network' : 'ai_upstream') };
     } catch (e) {
