@@ -63,6 +63,13 @@
     ai_not_configured: '这个模型还没配置好',
     ai_limit: '今天的 AI 次数用完了，明天再来',
     ai_upstream: 'AI 模型暂时没响应',
+    ark_billing: '豆包（火山方舟）账号欠费了',
+    ark_quota: '豆包的免费额度用完了',
+    ark_forbidden: '豆包这个模型没开通，或 Key 无效',
+    zhipu_auth: '智谱的 API Key 不对',
+    zhipu_quota: '智谱的免费额度或余额用完了',
+    ms_auth: 'ModelScope 令牌不对，或还没绑定实名阿里云账号',
+    ms_quota: 'ModelScope 今天的免费额度用完了',
     not_found: '接口不存在',
     server_error: '服务器打了个盹，稍后再试'
   };

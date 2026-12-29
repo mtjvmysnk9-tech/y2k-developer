@@ -31,25 +31,47 @@
 
 > 报错 `Entrypoint path does not exist … /source/index.ts` = 第 3 条没做到：代码文件不叫 `index.ts`。把文件重命名再 Deploy，代码内容不用动。
 > 打开健康检查是 401 或 `{"code":"UNAUTHORIZED_...`= Verify JWT 没关，回第 5 条。
-> 本次新版函数（带编辑资料 + 豆包/DeepSeek 代理）Deploy 后会自动给数据库补上「头像」列和 AI 用量表，不需要再跑 SQL。
+> 本次新版函数（带「编辑资料」+ 豆包/DeepSeek/智谱/ModelScope 代理 + 欠费错误识别）Deploy 后会自动给数据库补上「头像」列和 AI 用量表，不需要再跑 SQL。
 
 ## 第 2.5 步：给 AI 模型配密钥（可选，约 2 分钟）
 
-不配也能用（走免费公共通道，慢、质量一般）。配了之后自动优先用：**豆包 Seedream 出图**、**DeepSeek 把一句话写成英文画面**（DeepSeek 只能写文字，不能画图）。
+不配也能用（走免费公共通道，慢、质量一般）。配了之后自动优先用。出图渠道按下面顺序优先，配了哪家就用哪家；某家欠费/没额度/Key 不对会自动换下一家，并在图下小字注明（如「豆包欠费，已跳过」）：
 
-**豆包 Seedream（出图）**
+| 出图渠道 | Secret 名 | 费用 | 速度 | 门槛 |
+| --- | --- | --- | --- | --- |
+| 豆包 Seedream（火山方舟） | `ARK_API_KEY` | 约 0.13 元/张，欠费会停 | 10 秒左右 | 火山引擎充值 |
+| ModelScope 免费模型 | `MODELSCOPE_API_KEY` | 免费（每天登录送魔粒） | 免费池排队 1–9 分钟 | 绑定实名阿里云账号 |
+| 智谱 CogView-3-Flash | `ZHIPU_API_KEY` | 免费 | 10–20 秒 | 手机号注册 |
+
+另有 **DeepSeek（写画面描述）**：`DEEPSEEK_API_KEY`，只负责把一句话写成英文画面，本身不能画图。
+
+**智谱 CogView-3-Flash（免费、秒出，最省事）**
+1. 浏览器打开 https://bigmodel.cn ，点右上角**登录 / 注册**，用手机号注册并登录（如页面提示实名认证，按提示完成）。
+2. 打开 https://bigmodel.cn/usercenter/proj-mgmt/apikeys （或登录后右上角头像 → **API Key**），点创建 / **添加新的 API Key**，复制这串 key。
+   ⚠️ 要用标准 API 的 key，别用 Coding Plan（编程套餐）专用的 key。
+3. 回到 Supabase 项目 → 左侧 **Edge Functions** → 点函数 **y2k** → **Secrets**（Manage secrets）→ 新增一行：Key 填 `ZHIPU_API_KEY`，Value 粘贴这串 key → **Save**。
+
+**豆包 Seedream（出图，按量付费）**
 1. 浏览器打开 https://ark.volcengine.com/region:cn-beijing/apikey ，用火山引擎账号登录。
 2. 页面上点 **创建 API Key**，复制生成的那串 key。
    如果控制台提示还没开通模型：到左侧「开通管理」里开通 **Doubao-Seedream** 图像模型（按量计费，约 0.13 元/张）。
 3. 回到 Supabase 项目 → 左侧 **Edge Functions** → 点函数 **y2k** → **Secrets**（Manage secrets）→ 新增一行：Key 填 `ARK_API_KEY`，Value 粘贴这串 key → **Save**。
+4. 收到火山引擎「账号欠费 / 服务关停」通知时：打开火山引擎控制台 → 右上角**费用中心** → **充值**（10 元大约能画 75 张），充完下一次冲印自动恢复用豆包；不想充就用下面的免费渠道。
+
+**ModelScope 免费模型（画质更好，但要绑定实名阿里云账号）**
+1. 浏览器打开 https://modelscope.cn ，注册并登录。
+2. 右上角头像 → **绑定阿里云账号** → 去阿里云授权（权限选「全部权限」；阿里云账号需已实名认证）。
+3. 打开 https://modelscope.cn/my/settings/account 完成邮箱验证。
+4. 打开 https://modelscope.cn/my/myaccesstoken → 新建访问令牌 → 复制 `ms-` 开头的这串。
+5. Supabase → Edge Functions → y2k → Secrets → 新增 `MODELSCOPE_API_KEY` = 这串 `ms-…` → **Save**。
 
 **DeepSeek（写画面描述）**
 1. 浏览器打开 https://platform.deepseek.com/api_keys ，登录后点 **创建 API Key**，复制。
 2. 同样的地方（Edge Functions → y2k → Secrets）新增：Key 填 `DEEPSEEK_API_KEY`，Value 粘贴 → **Save**。
 
-✅ 成功标志：浏览器打开 `https://fqbkcxyojogknhbashng.supabase.co/functions/v1/y2k/api/ai/status`，看到 `{"providers":{"doubao":true,"deepseek":true}}`（哪项 true 就是哪项配好了）。
+✅ 成功标志：浏览器打开 `https://fqbkcxyojogknhbashng.supabase.co/functions/v1/y2k/api/ai/status`，看到类似 `{"providers":{"doubao":true,"modelscope":false,"zhipu":true,"deepseek":true}}`（哪项 true 就是哪项配好了）。
 
-> 可选 Secret：`ARK_IMAGE_MODEL`（默认 `doubao-seedream-5-5-261028`，控制台里模型 ID 不一样时填控制台里的 ID）、`AI_IMAGE_DAILY_LIMIT`（每人每天 AI 出图上限，默认 30）、`AI_PROMPT_DAILY_LIMIT`（每人每天 DeepSeek 润色上限，默认 120）。改完 Secret 不用重新部署。
+> 可选 Secret：`ARK_IMAGE_MODEL`（默认 `doubao-seedream-5-5-261028`）、`ARK_IMAGE_SIZE`（默认 `2K`）、`ZHIPU_IMAGE_MODEL`（默认 `cogview-3-flash`）、`ZHIPU_IMAGE_SIZE`（默认 `864x1152`）、`MODELSCOPE_IMAGE_MODEL`（默认 `Tongyi-MAI/Z-Image-Turbo`，想换 `Qwen/Qwen-Image` 等更慢更高清的模型就填对应模型 ID）、`AI_IMAGE_DAILY_LIMIT`（每人每天 AI 出图上限，默认 30）、`AI_PROMPT_DAILY_LIMIT`（每人每天 DeepSeek 润色上限，默认 120）。改完 Secret 不用重新部署。
 
 ## 第 3 步：建 GitHub 仓库（约 1 分钟，Agent 推代码）
 
@@ -80,6 +102,8 @@
 | 7 天没人使用，项目自动暂停 | 进 Supabase 控制台点 Restore / Resume project，数据不丢 |
 | 改了接口/网页后怎么更新 | 接口：Edge Functions → y2k → 粘贴新的 `y2k-function.ts` → **Deploy updates**；网页：让 Agent 重新推两个分支 |
 | 粘贴长代码时编辑器卡住 | 刷新页面再粘；仍不行就分两段粘贴，内容要完整 |
+| 页面提示「豆包欠费」/ 收到火山引擎欠费短信 | 火山方舟账号余额 ≤ 0（免费额度或代金券用完后转为后付费，欠费会关停方舟模型服务）。打开火山引擎控制台 → 右上角**费用中心** → **充值**即可恢复（约 0.13 元/张）；不充就配免费的 `ZHIPU_API_KEY`（智谱）顶上去 |
+| 页面提示「智谱 Key 错」「MS 未授权」 | `ZHIPU_API_KEY` 填错（或用了 Coding Plan 专用 key）；ModelScope 没绑定实名阿里云账号 / 没验证邮箱 / 令牌不是 `ms-` 开头。按第 2.5 步重做后改 Secret |
 
 ## 安全提醒
 

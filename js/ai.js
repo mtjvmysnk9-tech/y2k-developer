@@ -1,13 +1,27 @@
 /* 千禧显影机 · AI 插画通道
    中文句子 → 画面描述（DeepSeek 润色 → Pollinations 文本兜底 → 关键词兜底）
-   → 在线出图：豆包 Seedream（服务器配了 ARK_API_KEY 时首选）
-     → FLUX.1-schnell 公共空间 → Pollinations 图片（会读 402/503 的 Retry after 自动排队） */
+   → 在线出图（服务器配了哪家的密钥就按顺序试哪家）：
+     豆包 Seedream（ARK_API_KEY）→ ModelScope 免费模型（MODELSCOPE_API_KEY）→ 智谱 CogView（ZHIPU_API_KEY）
+   → 一家都没配才走公共通道：FLUX.1-schnell 公共空间 → Pollinations 图片（会读 402/503 的 Retry after 自动排队）
+   配了在线模型却失败（欠费 / 额度用完 / Key 不对）时不再悄悄换成公共糊图：换下一家，并把原因交回页面说清楚。 */
 (function (global) {
   'use strict';
 
   var FLUX = 'https://black-forest-labs-flux-1-schnell.hf.space';
   var TEXT = 'https://text.pollinations.ai/';
   var IMG = 'https://image.pollinations.ai/prompt/';
+
+  var SERVER_IMAGE = [
+    { id: 'doubao', path: '/api/ai/image', timeout: 125000 },
+    { id: 'modelscope', path: '/api/ai/image/modelscope', timeout: 480000 },
+    { id: 'zhipu', path: '/api/ai/image/zhipu', timeout: 90000 }
+  ];
+  // 某家因为欠费 / 没额度 / Key 不对没画成：换下一家，并记进图下小字（豆包欠费，已跳过）
+  var UNAVAILABLE_CODES = {
+    ark_billing: 1, ark_quota: 1, ark_forbidden: 1,
+    ms_auth: 1, ms_quota: 1,
+    zhipu_auth: 1, zhipu_quota: 1, ai_not_configured: 1
+  };
 
   var STYLE = 'Y2K aesthetic, year 2000 retro-futurism, glossy 3D illustration, soft pastel gradient, iridescent chrome, sparkles, dreamy light, clean composition, high detail';
   var NEG = 'no text, no letters, no words, no watermark, no signature, no people, no faces';
@@ -45,19 +59,20 @@
     });
   }
 
-  /* ---------- 服务器上配了哪些在线模型（豆包 / DeepSeek） ---------- */
+  /* ---------- 服务器上配了哪些在线模型（豆包 / ModelScope / 智谱 / DeepSeek） ---------- */
 
+  var NO_PROVIDERS = { doubao: false, modelscope: false, zhipu: false, deepseek: false };
   var statusPromise = null;
   function status() {
     if (!statusPromise) {
       statusPromise = (async function () {
         try {
           var Api = global.Y2KApi;
-          if (!Api || !Api.base) return { doubao: false, deepseek: false };
+          if (!Api || !Api.base) return NO_PROVIDERS;
           var res = await Api.request('GET', '/api/ai/status', { token: '', timeout: 8000 });
           if (res.ok && res.data && res.data.providers) return res.data.providers;
         } catch (e) { /* ignore */ }
-        return { doubao: false, deepseek: false };
+        return NO_PROVIDERS;
       })();
     }
     return statusPromise;
@@ -72,18 +87,65 @@
     return null;
   }
 
-  async function doubaoImage(prompt, timeoutMs) {
+  function b64ToBlob(b64, mime) {
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime || 'image/jpeg' });
+  }
+
+  // 成功返回 { blob }，失败返回 { code }（ark_billing / zhipu_auth / ai_limit … 由后端给出）
+  async function serverImage(path, prompt, timeoutMs) {
     try {
       var Api = global.Y2KApi;
-      var res = await Api.request('POST', '/api/ai/image', { body: { prompt: prompt }, timeout: timeoutMs || 125000 });
-      if (!res.ok || !res.data || typeof res.data.b64 !== 'string' || res.data.b64.length < 800) return null;
-      var bin = atob(res.data.b64);
-      var bytes = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      var blob = new Blob([bytes], { type: res.data.mime || 'image/jpeg' });
-      return blob.size > 4000 ? blob : null;
+      var res = await Api.request('POST', path, { body: { prompt: prompt }, timeout: timeoutMs || 125000 });
+      if (res.ok && res.data && typeof res.data.b64 === 'string' && res.data.b64.length >= 800) {
+        var blob = b64ToBlob(res.data.b64, res.data.mime);
+        if (blob.size > 4000) return { blob: blob };
+      }
+      return { code: (res.data && res.data.error) || (res.network ? 'network' : 'ai_upstream') };
     } catch (e) {
-      return null;
+      return { code: 'ai_upstream' };
+    }
+  }
+
+  // ModelScope 免费池要排队：先提交拿 task_id，再反复来查（后端每次最多等约 24 秒）
+  async function modelscopeImage(prompt, limitMs, hooks, outerSignal) {
+    try {
+      var Api = global.Y2KApi;
+      var sub = await Api.request('POST', '/api/ai/image/modelscope', { body: { prompt: prompt }, timeout: 40000 });
+      if (outerSignal && outerSignal.aborted) return { code: 'aborted' };
+      if (!sub.ok || !sub.data || typeof sub.data.task_id !== 'string' || !sub.data.task_id) {
+        return { code: (sub.data && sub.data.error) || (sub.network ? 'network' : 'ai_upstream') };
+      }
+      var taskId = sub.data.task_id;
+      var started = Date.now();
+      var limit = limitMs || 480000;
+      var netFails = 0;
+      while (!(outerSignal && outerSignal.aborted)) {
+        if (Date.now() - started > limit) return { code: 'ai_upstream' };
+        if (hooks && hooks.onProgress) hooks.onProgress(Math.round((Date.now() - started) / 1000));
+        var pr = await Api.request('GET', '/api/ai/image/modelscope/task?id=' + encodeURIComponent(taskId), { timeout: 60000 });
+        if (outerSignal && outerSignal.aborted) return { code: 'aborted' };
+        if (pr.ok && pr.data) {
+          netFails = 0;
+          if (pr.data.status === 'succeed' && typeof pr.data.b64 === 'string' && pr.data.b64.length >= 800) {
+            var blob = b64ToBlob(pr.data.b64, pr.data.mime);
+            if (blob.size > 4000) return { blob: blob };
+          }
+          if (pr.data.status === 'pending') continue;
+          return { code: pr.data.error || 'ai_upstream' };
+        }
+        if (pr.network || pr.status >= 500) {
+          if (++netFails > 3) return { code: pr.network ? 'network' : 'ai_upstream' };
+          await sleep(3000, outerSignal);
+          continue;
+        }
+        return { code: (pr.data && pr.data.error) || 'ai_upstream' };
+      }
+      return { code: 'aborted' };
+    } catch (e) {
+      return { code: 'ai_upstream' };
     }
   }
 
@@ -204,17 +266,32 @@
     if (hooks.onScene) hooks.onScene(scene, via);
     var prompt = scene + ', ' + STYLE + ', ' + NEG;
 
-    // 2. 豆包 Seedream（服务器配了 ARK_API_KEY 时首选）
-    if (st.doubao) {
-      if (hooks.onStatus) hooks.onStatus('doubao');
-      var doubaoBlob = await doubaoImage(prompt, 125000);
-      if (doubaoBlob) {
-        if (hooks.onImage) hooks.onImage(doubaoBlob, 'doubao', via);
-        return { blob: doubaoBlob, engine: 'doubao', scene: scene, via: via };
+    // 2. 服务器在线模型：配了哪家就按顺序试哪家；欠费/没额度/Key 不对的立刻换下一家
+    var configured = SERVER_IMAGE.filter(function (p) { return !!st[p.id]; });
+    if (configured.length) {
+      var lastCode = 'ai_upstream';
+      for (var i = 0; i < configured.length; i++) {
+        var p = configured[i];
+        if (hooks.onStatus) hooks.onStatus(p.id);
+        var r = p.id === 'modelscope'
+          ? await modelscopeImage(prompt, p.timeout, hooks, outerSignal)
+          : await serverImage(p.path, prompt, p.timeout);
+        if (outerSignal && outerSignal.aborted) return null;
+        if (r.blob) {
+          if (hooks.onImage) hooks.onImage(r.blob, p.id, via);
+          return { blob: r.blob, engine: p.id, scene: scene, via: via };
+        }
+        lastCode = r.code || 'ai_upstream';
+        if (UNAVAILABLE_CODES[lastCode] && hooks.onSkip) hooks.onSkip(p.id, lastCode);
+        if (lastCode === 'ai_limit' || lastCode === 'unauthorized') break;
       }
       if (outerSignal && outerSignal.aborted) return null;
+      // 配了在线模型却都没成：不再悄悄换成公共糊图顶替，把原因交回页面说清楚
+      if (hooks.onFail) hooks.onFail(lastCode);
+      return null;
     }
-    // 3. FLUX.1-schnell 公共空间
+
+    // 3. 一家在线模型都没配：公共通道兜底
     if (hooks.onStatus) hooks.onStatus('flux');
     var blob = await flux(prompt, seed, 60000, outerSignal);
     if (blob) {
@@ -222,14 +299,13 @@
       return { blob: blob, engine: 'flux', scene: scene, via: via };
     }
     if (outerSignal && outerSignal.aborted) return null;
-    // 4. Pollinations 图片兜底（402/503 时按提示排队重试一次）
     if (hooks.onStatus) hooks.onStatus('pollinations');
     blob = await polliImage(prompt, seed, 115000, outerSignal, hooks.onWait);
     if (blob) {
       if (hooks.onImage) hooks.onImage(blob, 'pollinations', via);
       return { blob: blob, engine: 'pollinations', scene: scene, via: via };
     }
-    if (hooks.onFail) hooks.onFail();
+    if (hooks.onFail) hooks.onFail('ai_upstream');
     return null;
   }
 

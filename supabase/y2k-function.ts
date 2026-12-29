@@ -12,15 +12,23 @@
 //   POST /api/admin/login    管理员登录
 //   POST /api/admin/logout   管理员退出
 //   GET  /api/admin/overview 登录名单 + 每人生成次数（看不到任何输入文字/图片）
-//   GET  /api/ai/status      哪些在线模型已配置（doubao / deepseek）
+//   GET  /api/ai/status      哪些在线模型已配置（doubao / modelscope / zhipu / deepseek）
 //   POST /api/ai/prompt      用 DeepSeek 把一句话润色成英文画面描述（需配置 DEEPSEEK_API_KEY）
 //   POST /api/ai/image       用豆包 Seedream 出图，返回 base64 图片（需配置 ARK_API_KEY）
+//   POST /api/ai/image/modelscope  提交 ModelScope 免费出图任务 → 返回 task_id（需配置 MODELSCOPE_API_KEY）
+//   GET  /api/ai/image/modelscope/task?id=  查任务：出好了返回 base64 图片，没好返回 {status:"pending"}
+//   POST /api/ai/image/zhipu       用智谱 CogView 出图（需配置 ZHIPU_API_KEY）
 //   GET  /api/health         存活检查
 //
 // 可选密钥（Supabase → Edge Functions → Secrets，或本地环境变量）：
 //   ARK_API_KEY        火山引擎方舟 API Key（豆包 Seedream 出图）
 //   ARK_IMAGE_MODEL    默认 doubao-seedream-5-5-261028
 //   ARK_IMAGE_SIZE     默认 2K
+//   ZHIPU_API_KEY      智谱 BigModel API Key（cogview-3-flash 免费出图）
+//   ZHIPU_IMAGE_MODEL  默认 cogview-3-flash
+//   ZHIPU_IMAGE_SIZE   默认 864x1152
+//   MODELSCOPE_API_KEY ModelScope 访问令牌 ms-…（免费出图，需绑定实名阿里云账号）
+//   MODELSCOPE_IMAGE_MODEL 默认 Tongyi-MAI/Z-Image-Turbo
 //   DEEPSEEK_API_KEY   DeepSeek API Key（润色提示词）
 //   DEEPSEEK_MODEL     默认 deepseek-flash
 //
@@ -45,6 +53,13 @@ const ARK_IMAGE_SIZE = Deno.env.get('ARK_IMAGE_SIZE') || '2K';
 const DEEPSEEK_API_KEY = Deno.env.get('DEEPSEEK_API_KEY') ?? '';
 const DEEPSEEK_API_BASE = (Deno.env.get('DEEPSEEK_API_BASE') || 'https://api.deepseek.com').replace(/\/+$/, '');
 const DEEPSEEK_MODEL = Deno.env.get('DEEPSEEK_MODEL') || 'deepseek-flash';
+const ZHIPU_API_KEY = Deno.env.get('ZHIPU_API_KEY') ?? '';
+const ZHIPU_API_BASE = (Deno.env.get('ZHIPU_API_BASE') || 'https://open.bigmodel.cn/api/paas/v4').replace(/\/+$/, '');
+const ZHIPU_IMAGE_MODEL = Deno.env.get('ZHIPU_IMAGE_MODEL') || 'cogview-3-flash';
+const ZHIPU_IMAGE_SIZE = Deno.env.get('ZHIPU_IMAGE_SIZE') || '864x1152';
+const MODELSCOPE_API_KEY = Deno.env.get('MODELSCOPE_API_KEY') ?? '';
+const MODELSCOPE_API_BASE = (Deno.env.get('MODELSCOPE_API_BASE') || 'https://api-inference.modelscope.cn').replace(/\/+$/, '');
+const MODELSCOPE_IMAGE_MODEL = Deno.env.get('MODELSCOPE_IMAGE_MODEL') || 'Tongyi-MAI/Z-Image-Turbo';
 const AI_IMAGE_DAILY_LIMIT = Math.max(1, parseInt(Deno.env.get('AI_IMAGE_DAILY_LIMIT') || '30', 10) || 30);
 const AI_PROMPT_DAILY_LIMIT = Math.max(1, parseInt(Deno.env.get('AI_PROMPT_DAILY_LIMIT') || '120', 10) || 120);
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/;
@@ -286,6 +301,11 @@ function createPgStore(connectionString) {
       if (used > limit) throw new AppError('ai_limit', 429);
       return used;
     },
+    async refundAiUsage(userId, kind) {
+      // 上游没出图就不占用户的当日次数
+      await sql`update app.y2k_ai_usage set count = greatest(count - 1, 0)
+        where user_id = ${userId} and day = ${shanghaiDayStr(Date.now())}::date and kind = ${kind}`;
+    },
     async findAdmin(username) {
       const r = await sql`select id, username, pass_hash from app.y2k_admins where username = ${username} limit 1`;
       return r[0] || null;
@@ -435,6 +455,11 @@ function createMemoryStore() {
       if (used > limit) throw new AppError('ai_limit', 429);
       return used;
     },
+    async refundAiUsage(userId, kind) {
+      const key = userId + ':' + shanghaiDayStr(Date.now()) + ':' + kind;
+      const used = aiUsage.get(key) || 0;
+      if (used > 0) aiUsage.set(key, used - 1);
+    },
     async findAdmin(username) {
       return admins.find((a) => a.username === username) || null;
     },
@@ -495,7 +520,7 @@ function publicUser(u) {
   };
 }
 
-/* ---------- 在线模型代理：DeepSeek 润色提示词 / 豆包 Seedream 出图 ---------- */
+/* ---------- 在线模型代理：DeepSeek 润色提示词 / 豆包 · 智谱 · ModelScope 出图 ---------- */
 
 const PROMPT_SYSTEM = 'You are an art director for Y2K (year 2000) aesthetic poster illustrations. Read the user\'s Chinese sentence and write ONE vivid English image prompt (max 35 words) for a dreamy Y2K illustration or scenery scene that captures its mood. Prefer objects and places (CDs, flip phones, chrome hearts, CRT screens, beaches, skies) over people; no faces, no text, no watermark. Output the English prompt only, without quotes.';
 
@@ -552,6 +577,49 @@ function bytesToB64Chunked(bytes) {
   return btoa(s);
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchImageAsB64(url, signal) {
+  let ir = null;
+  try {
+    ir = await fetch(url, { signal });
+  } catch {
+    throw new AppError('ai_upstream', 502);
+  }
+  if (!ir.ok) throw new AppError('ai_upstream', 502);
+  let bytes;
+  try {
+    bytes = new Uint8Array(await ir.arrayBuffer());
+  } catch {
+    throw new AppError('ai_upstream', 502);
+  }
+  if (bytes.length < 600) throw new AppError('ai_upstream', 502);
+  let mime = 'image/jpeg';
+  const ct = (ir.headers.get('content-type') || '').split(';')[0].trim();
+  if (ct.indexOf('image/') === 0) mime = ct;
+  return { b64: bytesToB64Chunked(bytes), mime };
+}
+
+// 火山方舟把「欠费 / 免费额度用完 / 模型没开通」都藏在 error.code 里，不拆开的话页面只能看到笼统的 502
+function arkError(data, status, message) {
+  const code = String(data?.error?.code ?? '');
+  const msg = String(data?.error?.message ?? message ?? '');
+  if (code === 'AccountOverdueError' || code === 'OperationDenied.ServiceOverdue' || /overdue/i.test(msg)) {
+    return new AppError('ark_billing', 402);
+  }
+  if (code === 'QuotaExceeded' || /free trial quota|usage limit/i.test(msg)) return new AppError('ark_quota', 429);
+  if (
+    status === 401 || status === 403 || code === 'AccessDenied' || code === 'ModelNotOpen' ||
+    code === 'InvalidEndpointOrModel.NotFound' || code === 'AuthenticationError' ||
+    /not activated|not open|no permission|暂未开通/i.test(msg)
+  ) {
+    return new AppError('ark_forbidden', 403);
+  }
+  return new AppError('ai_upstream', 502);
+}
+
 async function arkImage(prompt) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), 100000);
@@ -577,25 +645,126 @@ async function arkImage(prompt) {
     const data = await resp.json().catch(() => null);
     if (!resp.ok) {
       console.error('[y2k] ark http', resp.status, JSON.stringify(data).slice(0, 300));
-      throw new AppError('ai_upstream', 502);
+      throw arkError(data, resp.status);
     }
     const item = data?.data?.[0];
-    let b64 = typeof item?.b64_json === 'string' ? item.b64_json : '';
-    let mime = 'image/jpeg';
-    if (!b64 && typeof item?.url === 'string') {
+    if (typeof item?.b64_json === 'string' && item.b64_json.length >= 800) return { b64: item.b64_json, mime: 'image/jpeg' };
+    if (typeof item?.url === 'string') return await fetchImageAsB64(item.url, ac.signal);
+    throw new AppError('ai_upstream', 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function zhipuImage(prompt) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 70000);
+  try {
+    let resp = null;
+    try {
+      resp = await fetch(ZHIPU_API_BASE + '/images/generations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + ZHIPU_API_KEY },
+        body: JSON.stringify({ model: ZHIPU_IMAGE_MODEL, prompt, size: ZHIPU_IMAGE_SIZE }),
+        signal: ac.signal,
+      });
+    } catch {
+      throw new AppError('ai_upstream', 502);
+    }
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      const code = String(data?.error?.code ?? '');
+      console.error('[y2k] zhipu http', resp.status, code, JSON.stringify(data).slice(0, 300));
+      if (resp.status === 401 || resp.status === 403 || ['1000', '1001', '1002', '1003', '1004', '1005', '1220'].includes(code)) {
+        throw new AppError('zhipu_auth', 502);
+      }
+      if (code === '1113' || resp.status === 402) throw new AppError('zhipu_quota', 402);
+      throw new AppError('ai_upstream', 502);
+    }
+    const url = data?.data?.[0]?.url;
+    if (typeof url !== 'string' || !url) throw new AppError('ai_upstream', 502);
+    return await fetchImageAsB64(url, ac.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ModelScope 免费池排队 1–9 分钟，单次请求等不完：提交拿 task_id，再由页面分次来查
+async function modelscopeSubmit(prompt) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 25000);
+  try {
+    let resp = null;
+    try {
+      resp = await fetch(MODELSCOPE_API_BASE + '/v1/images/generations', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'authorization': 'Bearer ' + MODELSCOPE_API_KEY,
+          'x-modelscope-async-mode': 'true',
+        },
+        body: JSON.stringify({ model: MODELSCOPE_IMAGE_MODEL, prompt }),
+        signal: ac.signal,
+      });
+    } catch {
+      throw new AppError('ai_upstream', 502);
+    }
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      console.error('[y2k] modelscope submit', resp.status, JSON.stringify(data).slice(0, 300));
+      if (resp.status === 401 || resp.status === 403) throw new AppError('ms_auth', 502);
+      if (resp.status === 402 || resp.status === 429) throw new AppError('ms_quota', 429);
+      throw new AppError('ai_upstream', 502);
+    }
+    const taskId = typeof data?.task_id === 'string' ? data.task_id : '';
+    if (!taskId) throw new AppError('ai_upstream', 502);
+    return taskId;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 单次查询最多等约 24 秒（8 次 × 3 秒）：出图了就下载返回，没好返回 { pending: true }
+async function modelscopePoll(taskId) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 45000);
+  try {
+    for (let i = 0; i < 8; i++) {
+      if (i > 0) await sleep(3000);
+      let pr = null;
       try {
-        const ir = await fetch(item.url, { signal: ac.signal });
-        if (ir.ok) {
-          b64 = bytesToB64Chunked(new Uint8Array(await ir.arrayBuffer()));
-          const ct = (ir.headers.get('content-type') || '').split(';')[0].trim();
-          if (ct.indexOf('image/') === 0) mime = ct;
-        }
+        pr = await fetch(MODELSCOPE_API_BASE + '/v1/tasks/' + encodeURIComponent(taskId), {
+          headers: {
+            'authorization': 'Bearer ' + MODELSCOPE_API_KEY,
+            'x-modelscope-task-type': 'image_generation',
+          },
+          signal: ac.signal,
+        });
       } catch {
-        b64 = '';
+        throw new AppError('ai_upstream', 502);
+      }
+      const pd = await pr.json().catch(() => null);
+      if (!pr.ok) {
+        console.error('[y2k] modelscope poll', pr.status, JSON.stringify(pd).slice(0, 300));
+        if (pr.status === 401 || pr.status === 403) throw new AppError('ms_auth', 502);
+        if (pr.status === 402 || pr.status === 429) throw new AppError('ms_quota', 429);
+        if (pr.status >= 500 && i < 7) continue;
+        throw new AppError('ai_upstream', 502);
+      }
+      const status = String(pd?.task_status ?? '').toUpperCase();
+      if (status === 'SUCCEED') {
+        const url = Array.isArray(pd?.output_images) ? pd.output_images[0] : '';
+        if (typeof url !== 'string' || !url) throw new AppError('ai_upstream', 502);
+        const out = await fetchImageAsB64(url, ac.signal);
+        return { pending: false, b64: out.b64, mime: out.mime };
+      }
+      if (status === 'FAILED' || status === 'CANCELED' || status === 'CANCELLED') {
+        console.error('[y2k] modelscope task', status, JSON.stringify(pd).slice(0, 300));
+        if (/quota|rate.?limit|exceed|limit/i.test(JSON.stringify(pd ?? {}))) throw new AppError('ms_quota', 429);
+        throw new AppError('ai_upstream', 502);
       }
     }
-    if (!b64 || b64.length < 800) throw new AppError('ai_upstream', 502);
-    return { b64, mime };
+    return { pending: true };
   } finally {
     clearTimeout(timer);
   }
@@ -631,6 +800,17 @@ function createApp(store) {
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
     await store.createSession(userId, await sha256Hex(token), expiresAt);
     return token;
+  }
+  async function withQuota(userId, kind, limit, fn) {
+    await store.bumpAiUsage(userId, kind, limit);
+    try {
+      return await fn();
+    } catch (e) {
+      try {
+        await store.refundAiUsage(userId, kind);
+      } catch { /* ignore */ }
+      throw e;
+    }
   }
 
   const routes = {
@@ -705,7 +885,14 @@ function createApp(store) {
     },
 
     'GET /api/ai/status': async () => {
-      return json({ providers: { doubao: !!ARK_API_KEY, deepseek: !!DEEPSEEK_API_KEY } });
+      return json({
+        providers: {
+          doubao: !!ARK_API_KEY,
+          modelscope: !!MODELSCOPE_API_KEY,
+          zhipu: !!ZHIPU_API_KEY,
+          deepseek: !!DEEPSEEK_API_KEY,
+        },
+      });
     },
 
     'POST /api/ai/prompt': async (request, body) => {
@@ -713,8 +900,7 @@ function createApp(store) {
       if (!DEEPSEEK_API_KEY) throw new AppError('ai_not_configured', 503);
       const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
       if (!text || text.length > 200) throw new AppError('invalid_input', 400);
-      await store.bumpAiUsage(user.id, 'prompt', AI_PROMPT_DAILY_LIMIT);
-      const prompt = await deepseekPrompt(text);
+      const prompt = await withQuota(user.id, 'prompt', AI_PROMPT_DAILY_LIMIT, () => deepseekPrompt(text));
       return json({ provider: 'deepseek', model: DEEPSEEK_MODEL, prompt });
     },
 
@@ -723,9 +909,36 @@ function createApp(store) {
       if (!ARK_API_KEY) throw new AppError('ai_not_configured', 503);
       const prompt = String(body.prompt ?? '').replace(/\s+/g, ' ').trim();
       if (prompt.length < 3 || prompt.length > 1500) throw new AppError('invalid_input', 400);
-      await store.bumpAiUsage(user.id, 'image', AI_IMAGE_DAILY_LIMIT);
-      const out = await arkImage(prompt);
+      const out = await withQuota(user.id, 'image', AI_IMAGE_DAILY_LIMIT, () => arkImage(prompt));
       return json({ provider: 'doubao', model: ARK_IMAGE_MODEL, mime: out.mime, b64: out.b64 });
+    },
+
+    'POST /api/ai/image/modelscope': async (request, body) => {
+      const user = await requireUser(request);
+      if (!MODELSCOPE_API_KEY) throw new AppError('ai_not_configured', 503);
+      const prompt = String(body.prompt ?? '').replace(/\s+/g, ' ').trim();
+      if (prompt.length < 3 || prompt.length > 1500) throw new AppError('invalid_input', 400);
+      const taskId = await withQuota(user.id, 'image', AI_IMAGE_DAILY_LIMIT, () => modelscopeSubmit(prompt));
+      return json({ provider: 'modelscope', model: MODELSCOPE_IMAGE_MODEL, task_id: taskId });
+    },
+
+    'GET /api/ai/image/modelscope/task': async (request) => {
+      await requireUser(request);
+      if (!MODELSCOPE_API_KEY) throw new AppError('ai_not_configured', 503);
+      const id = new URL(request.url).searchParams.get('id') ?? '';
+      if (!/^[A-Za-z0-9_-]{6,100}$/.test(id)) throw new AppError('invalid_input', 400);
+      const out = await modelscopePoll(id);
+      if (out.pending) return json({ status: 'pending' });
+      return json({ status: 'succeed', mime: out.mime, b64: out.b64 });
+    },
+
+    'POST /api/ai/image/zhipu': async (request, body) => {
+      const user = await requireUser(request);
+      if (!ZHIPU_API_KEY) throw new AppError('ai_not_configured', 503);
+      const prompt = String(body.prompt ?? '').replace(/\s+/g, ' ').trim();
+      if (prompt.length < 3 || prompt.length > 1500) throw new AppError('invalid_input', 400);
+      const out = await withQuota(user.id, 'image', AI_IMAGE_DAILY_LIMIT, () => zhipuImage(prompt));
+      return json({ provider: 'zhipu', model: ZHIPU_IMAGE_MODEL, mime: out.mime, b64: out.b64 });
     },
 
     'POST /api/admin/login': async (request, body) => {

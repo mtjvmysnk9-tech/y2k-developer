@@ -10,8 +10,10 @@
 ## AI 出图通道（都由后端代理，密钥只放 Supabase Secrets）
 
 1. **画面描述**：`DEEPSEEK_API_KEY`（DeepSeek 负责把一句话写成英文画面，DeepSeek 本身不能画图）→ Pollinations 文本 → 关键词兜底
-2. **出图**：`ARK_API_KEY`（豆包 Seedream，火山方舟，约 0.13 元/张）→ FLUX.1-schnell 公共空间 → Pollinations 公共算力（限流 45 秒一张）
-3. 两个密钥都不配也能用（只走免费公共通道，质量一般）。配了密钥后自动优先用；每人的 AI 每日上限默认 30 张图 / 120 次提示词（`AI_IMAGE_DAILY_LIMIT`、`AI_PROMPT_DAILY_LIMIT` 可改）
+2. **出图**（服务器配了哪家的密钥就按顺序用哪家）：`ARK_API_KEY` 豆包 Seedream（火山方舟，约 0.13 元/张）→ `MODELSCOPE_API_KEY` ModelScope 免费模型（默认 `Tongyi-MAI/Z-Image-Turbo`，免费池排队 1–9 分钟，页面分次来查任务）→ `ZHIPU_API_KEY` 智谱 CogView-3-Flash（免费，秒出）
+3. 一家出图密钥都没配才走免费公共通道（FLUX 公共空间 → Pollinations 公共算力，慢且糊）；配了密钥后自动优先用，不用改前端
+4. 某家欠费 / 免费额度用完 / Key 不对时：后端返回具体原因（`ark_billing`、`ark_quota`、`zhipu_auth`、`ms_auth` …），页面立刻换下一家并在图下小字注明，例如「AI 生成 · 智谱 CogView 在线生成…（豆包欠费，已跳过）」；所有在线模型都没成时直接显示「豆包欠费」这类提示，**不会**悄悄换成公共糊图；上游没出图不计入当日次数；充值/补 Key 后下一次冲印自动用回
+5. 每人的 AI 每日上限默认 30 张图 / 120 次提示词（`AI_IMAGE_DAILY_LIMIT`、`AI_PROMPT_DAILY_LIMIT` 可改）
 
 ## 管理员
 
@@ -27,7 +29,7 @@
 | `css/style.css` | 蓝白 App 风格样式（卡片、底部标签栏） |
 | `js/poster.js` | 本机海报引擎：5 种变体、铬字排版、颗粒 / 扫描线 / 日期戳 |
 | `js/ccd.js` | 照片 CCD 滤镜 + AI 图合成（底部裁水印、字幕叠放） |
-| `js/ai.js` | AI 插画通道：DeepSeek 润色画面 → 豆包 Seedream → FLUX.1-schnell → Pollinations 兜底 |
+| `js/ai.js` | AI 插画通道：DeepSeek 润色画面 → 在线出图（豆包 / ModelScope / 智谱，按已配置的顺序）→ 一家都没配才走公共通道；欠费/额度原因会显性提示并冷却跳过 |
 | `js/api.js` / `js/config.js` | 接口封装 / 接口地址 |
 | `js/app.js` | 页面交互：登录注册、编辑资料（昵称 + 头像）、显影、记录、我的、管理后台 |
 | `supabase/y2k-schema.sql` | 建表脚本（含管理员种子） |
@@ -37,7 +39,7 @@
 ## 隐私边界
 
 - 前端只上报「生成了一次」计数：`POST /api/gen` 不带任何文字或图片；上传的照片只在本机处理。
-- 点「冲印」时，那一句话会经后端发给 AI 模型（DeepSeek / 豆包）用来画图，后端不保存文字、不保存生成的图片；后台接口只返回：昵称、头像、游客/账号、生成次数、注册时间、最近活跃、最近生成。
+- 点「冲印」时，那一句话会经后端发给 AI 模型（DeepSeek / 豆包 / ModelScope / 智谱）用来画图，后端不保存文字、不保存生成的图片；后台接口只返回：昵称、头像、游客/账号、生成次数、注册时间、最近活跃、最近生成。
 - 显影记录（缩略图）只存本机 localStorage，最多 10 张，清空本机数据即删除。
 
 ## 本地运行（可选）
