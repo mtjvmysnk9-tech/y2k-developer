@@ -44,6 +44,10 @@
     ark_forbidden: { tab: '豆包未开通', note: '豆包的 Key 无效或模型没开通 —— 去火山方舟控制台检查；本机海报照常 Y2K ✦' },
     zhipu_auth: { tab: '智谱 Key 错', note: '智谱的 API Key 不对 —— 检查 Supabase 里的 ZHIPU_API_KEY；本机海报照常 Y2K ✦' },
     zhipu_quota: { tab: '智谱没额度', note: '智谱的免费额度或余额用完了；本机海报照常 Y2K ✦' },
+    zhipu_timeout: { tab: '智谱超时', note: '智谱免费模型这次 75 秒没回话 —— 过一会儿再冲一张；本机海报照常 Y2K ✦' },
+    zhipu_busy: { tab: '智谱太忙', note: '智谱免费模型这会儿访问量太大 —— 等半分钟再冲一张；本机海报照常 Y2K ✦' },
+    zhipu_safe: { tab: '被拦截', note: '这句话被智谱的内容安全拦了，换个说法再冲；本机海报照常 Y2K ✦' },
+    zhipu_dl: { tab: '取图失败', note: '智谱画好了但图片没传回来 —— 再冲一张试试；本机海报照常 Y2K ✦' },
     ms_auth: { tab: 'MS 未授权', note: 'ModelScope 令牌不对或还没绑定实名阿里云账号；本机海报照常 Y2K ✦' },
     ms_quota: { tab: 'MS 没额度', note: 'ModelScope 今天的免费额度用完了；本机海报照常 Y2K ✦' },
     ai_limit: { tab: '次数用完', note: '今天的 AI 次数用完了，明天再来；本机海报照常 Y2K ✦' },
@@ -54,6 +58,7 @@
   var AI_SKIP_SHORT = {
     ark_billing: '豆包欠费', ark_quota: '豆包没额度', ark_forbidden: '豆包没开通',
     zhipu_auth: '智谱 Key 不对', zhipu_quota: '智谱没额度',
+    zhipu_timeout: '智谱超时', zhipu_busy: '智谱太忙', zhipu_safe: '智谱拦截', zhipu_dl: '智谱取图失败',
     ms_auth: 'ModelScope 未授权', ms_quota: 'ModelScope 没额度', ai_not_configured: '模型没配置'
   };
 

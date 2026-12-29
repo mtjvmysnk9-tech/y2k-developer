@@ -656,9 +656,11 @@ async function arkImage(prompt) {
   }
 }
 
+// 生成和下载分开计时：哪一段卡住要能分辨（生成超时 / 取图失败），不然只能笼统报 502
 async function zhipuImage(prompt) {
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 70000);
+  const t0 = Date.now();
+  const gac = new AbortController();
+  const gtimer = setTimeout(() => gac.abort(), 75000);
   try {
     let resp = null;
     try {
@@ -666,12 +668,15 @@ async function zhipuImage(prompt) {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + ZHIPU_API_KEY },
         body: JSON.stringify({ model: ZHIPU_IMAGE_MODEL, prompt, size: ZHIPU_IMAGE_SIZE }),
-        signal: ac.signal,
+        signal: gac.signal,
       });
     } catch {
+      console.error('[y2k] zhipu gen fail', gac.signal.aborted ? 'timeout' : 'network', Date.now() - t0, 'ms');
+      if (gac.signal.aborted) throw new AppError('zhipu_timeout', 504);
       throw new AppError('ai_upstream', 502);
     }
     const data = await resp.json().catch(() => null);
+    console.error('[y2k] zhipu gen', resp.status, Date.now() - t0, 'ms');
     if (!resp.ok) {
       const code = String(data?.error?.code ?? '');
       console.error('[y2k] zhipu http', resp.status, code, JSON.stringify(data).slice(0, 300));
@@ -679,13 +684,27 @@ async function zhipuImage(prompt) {
         throw new AppError('zhipu_auth', 502);
       }
       if (code === '1113' || resp.status === 402) throw new AppError('zhipu_quota', 402);
+      if (code === '1211') throw new AppError('zhipu_auth', 502);
+      if (code === '1301') throw new AppError('zhipu_safe', 422);
+      if (code === '1302' || code === '1305') throw new AppError('zhipu_busy', 503);
       throw new AppError('ai_upstream', 502);
     }
     const url = data?.data?.[0]?.url;
     if (typeof url !== 'string' || !url) throw new AppError('ai_upstream', 502);
-    return await fetchImageAsB64(url, ac.signal);
+    const dac = new AbortController();
+    const dtimer = setTimeout(() => dac.abort(), 30000);
+    try {
+      const out = await fetchImageAsB64(url, dac.signal);
+      console.error('[y2k] zhipu dl', Date.now() - t0, 'ms', out.b64.length);
+      return out;
+    } catch {
+      console.error('[y2k] zhipu dl fail', dac.signal.aborted ? 'timeout' : 'http', Date.now() - t0, 'ms', url.slice(0, 90));
+      throw new AppError('zhipu_dl', 502);
+    } finally {
+      clearTimeout(dtimer);
+    }
   } finally {
-    clearTimeout(timer);
+    clearTimeout(gtimer);
   }
 }
 

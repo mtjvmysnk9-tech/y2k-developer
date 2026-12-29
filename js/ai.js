@@ -14,7 +14,7 @@
   var SERVER_IMAGE = [
     { id: 'doubao', path: '/api/ai/image', timeout: 125000 },
     { id: 'modelscope', path: '/api/ai/image/modelscope', timeout: 480000 },
-    { id: 'zhipu', path: '/api/ai/image/zhipu', timeout: 90000 }
+    { id: 'zhipu', path: '/api/ai/image/zhipu', timeout: 115000 }
   ];
   // 某家因为欠费 / 没额度 / Key 不对没画成：换下一家，并记进图下小字（豆包欠费，已跳过）
   var UNAVAILABLE_CODES = {
