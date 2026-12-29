@@ -1,6 +1,5 @@
 /* 千禧显影机 · AI 插画通道
-   绘图指令只按用户原话拼：帮我生成一张 Y2K 风格的图片，我的关键词是：<用户写的话> + 风格词
-   （不改写、不换主体，用户写小猫画出来就得有小猫）
+   绘图指令 = 用户原话 + 详细的 Y2K 画面要求（主体 / 风格 / 禁忌），不改写、不换主体，写小猫画出来就得有小猫
    在线出图：服务器配了哪家的密钥就按顺序试哪家——
      豆包 Seedream（ARK_API_KEY）→ ModelScope 免费模型（MODELSCOPE_API_KEY）→ 智谱 CogView（ZHIPU_API_KEY）
    一家都没配才走公共通道：FLUX.1-schnell 公共空间 → Pollinations 图片（会读 402/503 的 Retry after 自动排队）
@@ -23,11 +22,21 @@
     zhipu_auth: 1, zhipu_quota: 1, ai_not_configured: 1
   };
 
-  var STYLE = 'Y2K aesthetic, year 2000 retro-futurism, glossy 3D illustration, soft pastel gradient, iridescent chrome, sparkles, dreamy light, clean composition, high detail';
-  var NEG = 'no text, no letters, no words, no watermark, no signature';
-
+  // 在线中文模型（豆包 / ModelScope / 智谱）直接读中文提示词：主体要求 + 细节风格 + 禁忌，线上实测最贴合、最好看的一版
   function buildPrompt(text) {
-    return '帮我生成一张 Y2K 风格的图片，我的关键词是：' + text + '。' + STYLE + '，' + NEG;
+    return '帮我画一张千禧年 Y2K 风格的精美插画，画面主题严格围绕这句话：「' + text + '」。' +
+      '画面主体：把这句话里提到的人物、动物、物品或场景清楚地画出来，作为画面主角放在中间、完整且一眼能认出；' +
+      '如果是抽象的话，就画一个最能表达这种心情的梦幻主角或场景；不要只画背景，也不要画无关的东西。' +
+      '画面风格：2000 年代复古未来主义、梦核氛围，清透的粉紫、粉蓝、薄荷绿柔和渐变配色，光泽感 3D 卡通质感，' +
+      '液态银色铬金属与全息镭射反光，透明果冻、气泡、CD 光盘的彩虹光斑，细小闪亮的星星，柔和霓虹光晕，' +
+      '光影细腻、色彩明快、构图饱满干净、细节丰富、高清精致、壁纸级完成度。' +
+      '整张图不要出现任何文字、字母、数字、水印或签名。';
+  }
+  // 公共通道（FLUX / Pollinations）是英文模型：英文风格词 + 嵌入原话
+  var STYLE_EN = 'Y2K aesthetic, year 2000 retro-futurism, glossy 3D illustration, soft pastel gradient, iridescent chrome, sparkles, dreamy light, clean composition, high detail';
+  var NEG_EN = 'no text, no letters, no words, no watermark, no signature';
+  function buildPublicPrompt(text) {
+    return 'Y2K aesthetic illustration: ' + text + '. ' + STYLE_EN + ', ' + NEG_EN;
   }
 
   function sleep(ms, signal) {
@@ -243,15 +252,16 @@
     }
 
     // 一家在线模型都没配：公共通道兜底
+    var pubPrompt = buildPublicPrompt(text);
     if (hooks.onStatus) hooks.onStatus('flux');
-    var blob = await flux(prompt, seed, 60000, outerSignal);
+    var blob = await flux(pubPrompt, seed, 60000, outerSignal);
     if (blob) {
       if (hooks.onImage) hooks.onImage(blob, 'flux');
       return { blob: blob, engine: 'flux' };
     }
     if (outerSignal && outerSignal.aborted) return null;
     if (hooks.onStatus) hooks.onStatus('pollinations');
-    blob = await polliImage(prompt, seed, 115000, outerSignal, hooks.onWait);
+    blob = await polliImage(pubPrompt, seed, 115000, outerSignal, hooks.onWait);
     if (blob) {
       if (hooks.onImage) hooks.onImage(blob, 'pollinations');
       return { blob: blob, engine: 'pollinations' };
