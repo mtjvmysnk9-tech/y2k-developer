@@ -40,6 +40,8 @@ input, textarea { font-family: inherit; }
   padding: 32px 22px calc(24px + env(safe-area-inset-bottom));
 }
 .auth-hero { text-align: center; margin-bottom: 22px; }
+.auth-shell { width: 100%; }
+.auth-side { display: none; }
 .auth-logo {
   width: 76px; height: 76px; border-radius: 24px;
   background: var(--grad); color: #fff;
@@ -206,6 +208,7 @@ input, textarea { font-family: inherit; }
 .result-actions .btn-primary { margin-top: 0; flex: 1.35; }
 .result-actions .btn-ghost { flex: 1; padding: 15px 12px; }
 .save-hint { margin-top: 10px; text-align: center; font-size: 12px; color: var(--ink-3); }
+.preview-empty { display: none; }
 
 /* ---------- 记录页 ---------- */
 .page-head { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 2px 12px; }
@@ -366,4 +369,114 @@ input, textarea { font-family: inherit; }
 
 @media (max-width: 420px) {
   .stat-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ---------- 电脑端（≥900px）：顶部导航 + 左右分栏，不再是一条手机界面 ---------- */
+@media (min-width: 900px) {
+  /* 登录页：左边品牌介绍，右边登录表单 */
+  .auth-view { max-width: none; width: 100%; padding: 32px 24px; }
+  .auth-hero { display: none; }
+  .auth-shell {
+    align-self: center; width: auto;
+    display: grid; grid-template-columns: 420px 460px;
+    background: #fff; border-radius: 28px; overflow: hidden;
+    box-shadow: 0 30px 80px rgba(27, 33, 64, .16);
+  }
+  .auth-side {
+    display: flex; flex-direction: column; justify-content: center; padding: 44px 40px; color: #fff;
+    background:
+      radial-gradient(360px 300px at 88% 6%, rgba(255, 255, 255, .26), transparent 70%),
+      radial-gradient(320px 280px at 0% 102%, rgba(255, 140, 220, .32), transparent 70%),
+      var(--grad);
+  }
+  .auth-side .auth-logo { margin: 0 0 18px; background: rgba(255, 255, 255, .2); box-shadow: none; border: 1px solid rgba(255, 255, 255, .35); }
+  .auth-side h1 { font-size: 30px; font-weight: 800; letter-spacing: .02em; }
+  .auth-tagline { margin-top: 8px; font-size: 15px; color: rgba(255, 255, 255, .9); }
+  .auth-points { list-style: none; margin-top: 30px; display: flex; flex-direction: column; gap: 16px; }
+  .auth-points li { font-size: 13px; line-height: 1.55; color: rgba(255, 255, 255, .84); padding-left: 18px; position: relative; }
+  .auth-points li::before { content: '✦'; position: absolute; left: 0; top: 1px; font-size: 11px; color: rgba(255, 255, 255, .95); }
+  .auth-points b { display: block; font-size: 14px; color: #fff; }
+  .auth-main { padding: 34px 34px 30px; display: flex; flex-direction: column; justify-content: center; }
+  .auth-shell .auth-card { box-shadow: none; border: 0; padding: 0; }
+
+  /* 顶栏：白底 + 细线，品牌左、导航居中、用户在右 */
+  .topbar { background: rgba(255, 255, 255, .86); border-bottom: 1px solid rgba(226, 231, 242, .9); }
+  .topbar-in { max-width: 1120px; padding: 12px 24px; }
+
+  /* 底部标签栏 → 顶部居中胶囊导航 */
+  .tabbar {
+    position: fixed; top: 0; bottom: auto; left: 0; right: 0; z-index: 41;
+    height: 64px; display: flex; align-items: center; justify-content: center;
+    background: none; border-top: 0; pointer-events: none;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .tabbar-in { max-width: none; margin: 0; padding: 4px; gap: 2px; background: #eef1f8; border-radius: 999px; pointer-events: auto; }
+  .tab-btn {
+    flex: none; flex-direction: row; gap: 7px;
+    padding: 8px 18px; border-radius: 999px;
+    font-size: 14px; font-weight: 700; color: var(--ink-2);
+  }
+  .tab-btn svg { width: 18px; height: 18px; }
+  .tab-btn:hover { color: #4a5cff; }
+  .tab-btn.active { background: #fff; color: #4a5cff; box-shadow: 0 2px 10px rgba(27, 33, 64, .10); }
+
+  .content { max-width: 1120px; padding: 22px 24px 56px; }
+
+  /* 显影页：左边写字（滚动吸顶），右边出图 */
+  #pageMake { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .make-card { position: sticky; top: 84px; }
+
+  .preview-empty {
+    align-self: stretch;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    gap: 10px; min-height: 480px; padding: 40px 28px;
+    background: linear-gradient(160deg, #f3f1ff, #fdf4ff 55%, #eef8ff);
+    border: 1.5px dashed #cdd6f0; border-radius: 22px;
+  }
+  #result:not([hidden]) + .preview-empty { display: none !important; }
+  .preview-empty .pe-ic {
+    width: 68px; height: 68px; border-radius: 22px; background: var(--grad); color: #fff;
+    display: grid; place-items: center; font-size: 30px;
+    box-shadow: 0 14px 34px rgba(91, 110, 255, .35);
+  }
+  .preview-empty b { font-size: 18px; font-weight: 800; color: var(--ink); }
+  .preview-empty p { font-size: 13px; color: var(--ink-2); line-height: 1.7; max-width: 330px; }
+  .preview-empty .pe-steps { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+  .preview-empty .pe-steps span { background: rgba(255, 255, 255, .85); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+
+  /* 结果卡：画布居中，高度跟着窗口走（不用滚半天才看全图） */
+  .result-card .canvas-frame { max-width: clamp(300px, calc((100vh - 250px) * .75), 520px); margin-left: auto; margin-right: auto; }
+  .result-card .engine-note, .result-card .result-actions, .result-card .save-hint { max-width: 520px; margin-left: auto; margin-right: auto; }
+  .result-card .save-hint { display: none; }
+
+  /* 记录页：多列网格 */
+  .page-head { margin: 2px 2px 16px; }
+  .page-head h2 { font-size: 20px; }
+  .history-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+  .history-card { transition: transform .15s, box-shadow .15s; }
+  .history-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(27, 33, 64, .12); }
+  .history-card:active { transform: scale(.98); }
+  .history-clear { width: auto; margin: 20px auto 0; padding: 10px 28px; }
+
+  /* 我的：左资料右隐私 */
+  #pageMe { max-width: 920px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  #pageMe .card + .card { margin-top: 0; }
+  #pageMe .me-card { grid-column: 1; grid-row: 1; }
+  #pageMe .stats-row { grid-column: 1; grid-row: 2; }
+  #pageMe #btnLogout { grid-column: 1; grid-row: 3; margin-top: 0; }
+  #pageMe .privacy-card { grid-column: 2; grid-row: 1 / span 3; }
+
+  /* 管理后台 */
+  .admin-wrap { max-width: 900px; }
+  .stat-grid { grid-template-columns: repeat(6, 1fr); }
+
+  /* 电脑上的鼠标悬停反馈 */
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(84, 120, 255, .42); }
+  .btn-primary:active { transform: translateY(0) scale(.98); }
+  .btn-ghost:hover { border-color: #c3cdfc; color: #2f3b5c; background: #fbfcff; }
+  .btn-soft:hover { background: #e4e9ff; }
+  .me-edit-btn:hover { border-color: #a9bbff; background: #eef1ff; }
+  .user-chip:hover { border-color: #c3cdfc; }
+  .link-btn:hover { text-decoration: underline; }
+  .toast { bottom: 36px; }
 }

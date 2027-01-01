@@ -529,7 +529,8 @@
 
   function showResult() {
     resultEl.hidden = false;
-    resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // 电脑端结果就摆在右边，不用滚；手机上才滚到结果
+    if (!window.matchMedia('(min-width: 900px)').matches) resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function drawResult() {
     outCtx.save();
