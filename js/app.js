@@ -17,6 +17,14 @@
   var MAXLEN = 48;
   var HIST_KEY = 'y2k_history_v1';
   var PRESET_NAMES = { silver: '银蓝 CCD', pink: '粉紫梦核', peach: '蜜桃汽水' };
+  var STYLE_NAMES = { dreamcore: '梦核实拍', real: '实拍', manga: '漫画', glossy: '3D 插画' };
+  var STYLE_DESC = {
+    dreamcore: '糊糊的老数码相机直闪照片：粉紫电脑房、老 CRT 显示器、毛绒玩具，怪诞又怀旧',
+    real: '千禧年胶片摄影老照片：自然光、浅景深、细腻胶片颗粒、柔和温暖色调',
+    manga: '2000 年代日系动漫插画：清晰的黑色线稿 + 粉彩平涂的赛璐璐动画风，清新怀旧',
+    glossy: '光泽 3D 卡通 Y2K 插画：液态铬金属、气泡和 CD 光斑、星星霓虹'
+  };
+  var STYLE_KEY = 'y2k_style_v1';
   var AVATARS = [
     { e: '💿', g: 'linear-gradient(135deg,#8f7bff,#5aa8ff)' },
     { e: '🌙', g: 'linear-gradient(135deg,#6a7bff,#9b6bff)' },
@@ -74,6 +82,7 @@
     photoUrl: null,
     photoSeed: (Math.random() * 0xFFFFFFFF) >>> 0,
     preset: 'silver',
+    style: 'dreamcore',
     history: []
   };
   state.localCanvas.width = P.W; state.localCanvas.height = P.H;
@@ -552,6 +561,7 @@
     if (!text) { toast('先写一句想说的话～'); input.focus(); return; }
     if (text.length > MAXLEN) text = text.slice(0, MAXLEN);
     state.text = text;
+    var style = STYLE_NAMES[state.style] ? state.style : 'dreamcore';
     var gen = ++state.genId;
     if (state.aiAbort) { try { state.aiAbort.abort(); } catch (e) { /* ignore */ } }
     state.aiAbort = null;
@@ -562,7 +572,7 @@
     state.aiSkips = [];
     state.aiCanvas.getContext('2d').clearRect(0, 0, P.W, P.H);
     drawResult();
-    showStage('busy', 'AI 画家正在接单…', '把你的话当关键词，画成一张 Y2K 图');
+    showStage('busy', 'AI 画家正在接单…', '画风「' + STYLE_NAMES[style] + '」· 把你的话画成一张 Y2K 图');
     setNote('AI 画家正在画，画好会自动出现在这里…');
     showResult();
     bumpGenCount();
@@ -606,7 +616,7 @@
           } catch (e) { aiFail(); return; }
           hideStage();
           drawResult();
-          setNote('AI 生成 · ' + (ENGINE_LABEL[engine] || ENGINE_LABEL.pollinations) + ' + 你的原话排版' +
+          setNote('AI 生成 · ' + (ENGINE_LABEL[engine] || ENGINE_LABEL.pollinations) + ' · ' + STYLE_NAMES[style] + ' + 你的原话排版' +
             (state.aiSkips.length ? '（' + state.aiSkips.join('、') + '，已跳过）' : ''));
           saveHistory(text);
         };
@@ -614,10 +624,29 @@
         img.src = url;
       },
       onFail: function (code) { if (gen === state.genId) aiFail(code); }
-    }, ac.signal);
+    }, ac.signal, style);
   }
 
   $('btnText').addEventListener('click', function () { runText(input.value); });
+
+  function setStyle(id, persist) {
+    if (!STYLE_NAMES[id]) id = 'dreamcore';
+    state.style = id;
+    Array.prototype.forEach.call($('styleChips').querySelectorAll('.chip'), function (c) {
+      c.classList.toggle('active', c.getAttribute('data-style') === id);
+    });
+    $('styleDesc').textContent = STYLE_DESC[id];
+    if (persist) { try { localStorage.setItem(STYLE_KEY, id); } catch (e) { /* ignore */ } }
+  }
+  $('styleChips').addEventListener('click', function (e) {
+    var chip = e.target.closest('.chip.style');
+    if (chip) setStyle(chip.getAttribute('data-style'), true);
+  });
+  (function () {
+    var saved = '';
+    try { saved = localStorage.getItem(STYLE_KEY) || ''; } catch (e) { saved = ''; }
+    setStyle(saved, false);
+  })();
 
   /* ================= 照片模式 ================= */
 

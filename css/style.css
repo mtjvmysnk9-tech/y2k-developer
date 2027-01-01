@@ -157,6 +157,7 @@ input, textarea { font-family: inherit; }
 }
 .chip:hover { border-color: #c3cdfc; color: #4a5cff; }
 .chip.active { background: #eef1ff; border-color: #a9bbff; color: #4a5cff; font-weight: 700; }
+.style-desc { margin: 8px 2px 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
 
 /* ---------- 照片模式 ---------- */
 .dropzone {
